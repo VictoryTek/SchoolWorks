@@ -28,6 +28,8 @@ import type { InvoiceAgingBucket, GradeLevelSummaryItem } from '../../types/chec
 import { gradeLevelLabel } from '../../constants/gradeLevel';
 import { ResponsiveTable } from '../../components/responsive';
 import PlainSelect from '../../components/common/PlainSelect';
+import { ClearFiltersButton } from '../../components/common/ClearFiltersButton';
+import { DAMAGE_TYPES } from '../../components/DeviceManagement/damageOptions';
 
 type ReportType = 'active-checkouts' | 'damage-summary' | 'repair-costs' | 'invoice-aging' | 'grade-level-summary' | null;
 
@@ -210,6 +212,10 @@ export default function ReportsPage() {
             value={endDate}
             onChange={e => setEndDate(e.target.value)}
           />
+          <ClearFiltersButton
+            active={!!startDate || !!endDate}
+            onClear={() => { setStartDate(''); setEndDate(''); }}
+          />
         </Box>
       )}
 
@@ -247,6 +253,13 @@ export default function ReportsPage() {
                   ))}
               </Select>
             </FormControl>
+
+            {/* The select is locked to the user's own campus unless they can see all locations.
+                An empty selection already resolves to that campus, so picking it again is not a change. */}
+            <ClearFiltersButton
+              active={canSeeAllLocations && locationFilter !== '' && locationFilter !== defaultLocationId}
+              onClear={() => setLocationFilter('')}
+            />
 
             <Button
               variant="outlined"
@@ -334,7 +347,7 @@ export default function ReportsPage() {
               key: 'damageType',
               label: 'Damage Type',
               isPrimary: true,
-              render: (row) => row.damageType,
+              render: (row) => DAMAGE_TYPES.find((t) => t.value === row.damageType)?.label ?? row.damageType,
             },
             {
               key: 'severity',

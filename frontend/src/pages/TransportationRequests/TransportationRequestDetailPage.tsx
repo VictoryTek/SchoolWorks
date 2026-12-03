@@ -26,6 +26,7 @@ import {
   Typography,
 } from '@mui/material';
 import { PageBackButton }  from '../../components/layout/PageBackButton';
+import { AddToTodoButton } from '../../components/todo/AddToTodoButton';
 import { TransportationApprovalStepper } from '../../components/transportation/TransportationApprovalStepper';
 import CheckIcon      from '@mui/icons-material/Check';
 import CloseIcon      from '@mui/icons-material/Close';
@@ -213,6 +214,12 @@ export function TransportationRequestDetailPage() {
         <Chip
           label={TRANSPORTATION_REQUEST_STATUS_LABELS[status] ?? status}
           color={TRANSPORTATION_REQUEST_STATUS_COLORS[status] ?? 'default'}
+        />
+        {/* Tech Assistants / admin only; renders nothing for anyone else */}
+        <AddToTodoButton
+          linkType="TRANSPORTATION_REQUEST"
+          linkId={request.id}
+          label={`Transportation: ${request.groupOrActivity || request.school}`}
         />
         <Button
           variant="outlined"

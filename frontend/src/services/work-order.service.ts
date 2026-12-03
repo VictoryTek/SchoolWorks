@@ -16,6 +16,12 @@ import type {
   WorkOrderQuery,
   CreateWorkOrderDto,
   UpdateWorkOrderDto,
+  UpdateWorkOrderDetailsDto,
+  WorkOrderGroup,
+  CreateWorkOrderGroupDto,
+  GroupMoveResult,
+  GroupStatusDto,
+  GroupStatusResult,
   WorkOrderPriority,
   WorkOrderComment,
   WorkOrderStatusHistoryEntry,
@@ -45,6 +51,8 @@ const workOrderService = {
     if (filters.assignedToId)              q.append('assignedToId',     filters.assignedToId);
     if (filters.reportedById)              q.append('reportedById',     filters.reportedById);
     if (filters.fiscalYear)                q.append('fiscalYear',       filters.fiscalYear);
+    if (filters.groupId)                   q.append('groupId',          filters.groupId);
+    if (filters.ungroupedOnly)             q.append('ungroupedOnly',    'true');
     if (filters.search)                    q.append('search',           filters.search);
     if (filters.sortBy)                    q.append('sortBy',           filters.sortBy);
     if (filters.sortOrder)                 q.append('sortOrder',        filters.sortOrder);
@@ -60,6 +68,12 @@ const workOrderService = {
 
   getById: async (id: string): Promise<WorkOrderDetail> => {
     const res = await api.get<WorkOrderDetail>(`${BASE}/${id}`);
+    return res.data;
+  },
+
+  // Work order number (TECH-2026-0001) → id. Same access rules as getById.
+  resolveNumber: async (number: string): Promise<{ id: string }> => {
+    const res = await api.get<{ id: string }>(`${BASE}/by-number/${encodeURIComponent(number)}`);
     return res.data;
   },
 
@@ -126,8 +140,12 @@ const workOrderService = {
   // Add Comment
   // -------------------------------------------------------------------------
 
-  addComment: async (id: string, body: string, isInternal = false) => {
-    const res = await api.post(`${BASE}/${id}/comments`, { body, isInternal });
+  addComment: async (id: string, body: string, isInternal = false, notify?: boolean) => {
+    const res = await api.post(`${BASE}/${id}/comments`, {
+      body,
+      isInternal,
+      ...(notify !== undefined && { notify }),
+    });
     return res.data;
   },
 
@@ -157,6 +175,54 @@ const workOrderService = {
   updateDescription: async (id: string, description: string): Promise<WorkOrderDetail> => {
     const res = await api.put<WorkOrderDetail>(`${BASE}/${id}/description`, { description });
     return res.data;
+  },
+
+  updateDetails: async (id: string, data: UpdateWorkOrderDetailsDto): Promise<WorkOrderDetail> => {
+    const res = await api.put<WorkOrderDetail>(`${BASE}/${id}/details`, data);
+    return res.data;
+  },
+
+  // -------------------------------------------------------------------------
+  // Groups — named bundles of related work orders
+  // -------------------------------------------------------------------------
+
+  getGroups: async (includeClosed = false): Promise<WorkOrderGroup[]> => {
+    const res = await api.get<WorkOrderGroup[]>(`${BASE}/groups${includeClosed ? '?includeClosed=true' : ''}`);
+    return res.data;
+  },
+
+  getGroup: async (groupId: string): Promise<WorkOrderGroup> => {
+    const res = await api.get<WorkOrderGroup>(`${BASE}/groups/${groupId}`);
+    return res.data;
+  },
+
+  createGroup: async (data: CreateWorkOrderGroupDto): Promise<GroupMoveResult> => {
+    const res = await api.post<GroupMoveResult>(`${BASE}/groups`, data);
+    return res.data;
+  },
+
+  renameGroup: async (groupId: string, name: string): Promise<WorkOrderGroup> => {
+    const res = await api.put<WorkOrderGroup>(`${BASE}/groups/${groupId}`, { name });
+    return res.data;
+  },
+
+  addGroupTickets: async (groupId: string, ticketIds: string[]): Promise<GroupMoveResult> => {
+    const res = await api.post<GroupMoveResult>(`${BASE}/groups/${groupId}/tickets`, { ticketIds });
+    return res.data;
+  },
+
+  removeGroupTicket: async (groupId: string, ticketId: string): Promise<{ groupDeleted: boolean }> => {
+    const res = await api.delete<{ groupDeleted: boolean }>(`${BASE}/groups/${groupId}/tickets/${ticketId}`);
+    return res.data;
+  },
+
+  setGroupStatus: async (groupId: string, data: GroupStatusDto): Promise<GroupStatusResult> => {
+    const res = await api.put<GroupStatusResult>(`${BASE}/groups/${groupId}/status`, data);
+    return res.data;
+  },
+
+  disbandGroup: async (groupId: string): Promise<void> => {
+    await api.delete(`${BASE}/groups/${groupId}`);
   },
 
   // -------------------------------------------------------------------------
@@ -197,6 +263,22 @@ const workOrderService = {
 
   dismissInputRequest: async (workOrderId: string, requestId: string): Promise<WorkOrderInputRequest> => {
     const res = await api.post<WorkOrderInputRequest>(`${BASE}/${workOrderId}/input-requests/${requestId}/dismiss`);
+    return res.data;
+  },
+
+  /** "Respond": unlocks the work order for the current round. Submits nothing. */
+  acknowledgeInputRequest: async (workOrderId: string, requestId: string): Promise<WorkOrderInputRequest> => {
+    const res = await api.post<WorkOrderInputRequest>(`${BASE}/${workOrderId}/input-requests/${requestId}/acknowledge`);
+    return res.data;
+  },
+
+  declineInputRequest: async (workOrderId: string, requestId: string, reason: string): Promise<WorkOrderInputRequest> => {
+    const res = await api.post<WorkOrderInputRequest>(`${BASE}/${workOrderId}/input-requests/${requestId}/decline`, { reason });
+    return res.data;
+  },
+
+  cancelInputRequest: async (workOrderId: string, requestId: string): Promise<WorkOrderInputRequest> => {
+    const res = await api.post<WorkOrderInputRequest>(`${BASE}/${workOrderId}/input-requests/${requestId}/cancel`);
     return res.data;
   },
 };

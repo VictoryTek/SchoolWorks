@@ -28,6 +28,7 @@ import { invoiceService } from '../../services/invoice.service';
 import { ResponsiveTable, MobileFilterBar } from '../../components/responsive';
 import type { Column } from '../../components/responsive';
 import { useIsMobile } from '../../hooks/useResponsive';
+import { ClearFiltersButton } from '../../components/common/ClearFiltersButton';
 import CreateInvoiceDialog from '../../components/DeviceManagement/CreateInvoiceDialog';
 import type { Invoice } from '../../types/invoice.types';
 import type { InvoiceStatus } from '@mgspe/shared-types';
@@ -204,6 +205,15 @@ export default function InvoicesPage() {
   ];
 
   const activeFilterCount = (statusFilter ? 1 : 0) + (overdueOnly ? 1 : 0);
+  const filtersActive = !!search || activeFilterCount > 0;
+
+  // Also resets the debounced search and cancels its pending timer, or the query
+  // would keep using the old search text.
+  const clearFilters = () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    setDebouncedSearch('');
+    setFilters({ search: '', status: '', overdue: '0', page: '0' });
+  };
 
   const rows = data?.items ?? [];
 
@@ -251,9 +261,10 @@ export default function InvoicesPage() {
                   control={<Checkbox checked={overdueOnly} onChange={(e) => { setFilters({ overdue: e.target.checked ? '1' : '0', page: '0' }); }} size="small" />}
                   label="Overdue only"
                 />
-                <Button size="small" variant="text" onClick={() => { setFilters({ status: '', overdue: '0', page: '0' }); }}>
-                  Clear Filters
-                </Button>
+                <ClearFiltersButton
+                  active={filtersActive}
+                  onClear={() => { clearFilters(); setFilterDrawerOpen(false); }}
+                />
               </Box>
             </Paper>
           )}
@@ -282,6 +293,7 @@ export default function InvoicesPage() {
             control={<Checkbox checked={overdueOnly} onChange={(e) => { setFilters({ overdue: e.target.checked ? '1' : '0', page: '0' }); }} />}
             label="Overdue only"
           />
+          <ClearFiltersButton active={filtersActive} onClear={clearFilters} />
         </Box>
       )}
 

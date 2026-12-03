@@ -23,6 +23,7 @@ import {
   AdminEditPurchaseOrderDto,
   POStatus,
 } from '../validators/purchaseOrder.validators';
+import type { PurchaseOrdersSummary } from '@mgspe/shared-types';
 import { generatePurchaseOrderPdf } from './pdf.service';
 import { SettingsService } from './settings.service';
 
@@ -272,22 +273,23 @@ export class PurchaseOrderService {
   // -------------------------------------------------------------------------
 
   /**
-   * Return a paginated, filtered list of purchase orders.
-   * Three-tier access model:
+   * Which purchase orders a user may see, using the three-tier access model (shared by the
+   * list and the dashboard counts so their numbers always agree):
    *   permLevels 1-2 (or onlyMine flag): own POs only
    *   permLevel 3 (Supervisor): own POs + POs from their supervised location(s)
    *   permLevel 4+ (Food Service groups): own POs + all food_service POs
-   *   permLevel 4+ (all others): global visibility (no restriction)
+   *   permLevel 4+ (all others): global visibility (empty clause = no restriction)
+   *
+   * `quiet` skips the "supervisor has no locations" warning — the dashboard polls every
+   * minute and would otherwise log it each time.
    */
-  async getPurchaseOrders(
-    filters: PurchaseOrderQueryDto,
+  private async buildUserScopeClause(
     userId: string,
     permLevel: number,
-    userGroups: string[] = [],
-  ): Promise<PurchaseOrderListResponse> {
-    const { page = 1, limit = 25, status, search, dateFrom, dateTo, locationId, fiscalYear, onlyMine, pendingMyApproval, workflowType } = filters;
-    const skip = (page - 1) * limit;
-
+    userGroups: string[],
+    onlyMine?: boolean,
+    quiet = false,
+  ): Promise<Prisma.purchase_ordersWhereInput> {
     // Detect Food Service group membership
     const fsSupervisorGroupId = process.env.ENTRA_FOOD_SERVICES_SUPERVISOR_GROUP_ID;
     const fsPoEntryGroupId = process.env.ENTRA_FOOD_SERVICES_PO_ENTRY_GROUP_ID;
@@ -322,7 +324,9 @@ export class PurchaseOrderService {
         userScopeClause = { OR: orClauses };
       } else {
         // No assigned locations and not FS supervisor — fall back to own POs only
-        loggers.purchaseOrder.warn('Level-3 supervisor has no LocationSupervisor records; falling back to own-only scope', { userId });
+        if (!quiet) {
+          loggers.purchaseOrder.warn('Level-3 supervisor has no LocationSupervisor records; falling back to own-only scope', { userId });
+        }
         userScopeClause = { requestorId: userId };
       }
     } else if (isFoodServiceOnly) {
@@ -336,6 +340,88 @@ export class PurchaseOrderService {
       };
     }
     // permLevel >= 4 (non-food-service): global visibility — userScopeClause stays {}
+    return userScopeClause;
+  }
+
+  /**
+   * The numbers on the dashboard's Purchase Orders card. Uses the same visibility clause as
+   * the list, so each number equals what the caller sees there. "In approval" is every stage
+   * between submitted and issued.
+   */
+  async getDashboardCounts(userId: string, permLevel: number, userGroups: string[] = []): Promise<PurchaseOrdersSummary> {
+    const scope = await this.buildUserScopeClause(userId, permLevel, userGroups, false, true);
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    const since7 = new Date(now - 7 * DAY_MS);
+    const since30 = new Date(now - 30 * DAY_MS);
+    const inApprovalStatuses = ['submitted', 'supervisor_approved', 'finance_director_approved', 'dos_approved'];
+
+    // The dashboard polls every minute, so keep the number of queries (and database
+    // connections) per request small: one grouped query for every stage.
+    const [byStatus, submittedLast7Days, issuedRecently] = await Promise.all([
+      this.prisma.purchase_orders.groupBy({
+        by: ['status'],
+        where: scope,
+        _count: { _all: true },
+        _sum: { amount: true },
+      }),
+      this.prisma.purchase_orders.count({ where: { AND: [scope, { submittedAt: { gte: since7 } }] } }),
+      this.prisma.purchase_orders.aggregate({
+        where: { AND: [scope, { status: 'po_issued', issuedAt: { gte: since30 } }] },
+        _count: { _all: true },
+        _sum: { amount: true },
+      }),
+    ]);
+
+    const countFor = (statuses: string[]) =>
+      byStatus.filter((g) => statuses.includes(g.status)).reduce((total, g) => total + g._count._all, 0);
+    const drafts = countFor(['draft']);
+    const inApproval = countFor(inApprovalStatuses);
+    const issued = countFor(['po_issued']);
+    const denied = countFor(['denied']);
+    const inApprovalAmount = byStatus
+      .filter((g) => inApprovalStatuses.includes(g.status))
+      .reduce((total, g) => total + Number(g._sum.amount ?? 0), 0);
+    const issuedLast30Days = issuedRecently._count._all;
+    const issuedValueLast30Days = Number(issuedRecently._sum.amount ?? 0);
+
+    return {
+      drafts,
+      inApproval,
+      issued,
+      denied,
+      inApprovalAmount,
+      details: [
+        {
+          title: 'Recent activity',
+          rows: [
+            { label: 'Submitted (7 days)', value: submittedLast7Days },
+            { label: 'Issued (30 days)', value: issuedLast30Days },
+            { label: 'Value issued (30 days)', value: issuedValueLast30Days, unit: 'usd' },
+          ],
+        },
+      ],
+    };
+  }
+
+  /**
+   * Return a paginated, filtered list of purchase orders.
+   * Three-tier access model:
+   *   permLevels 1-2 (or onlyMine flag): own POs only
+   *   permLevel 3 (Supervisor): own POs + POs from their supervised location(s)
+   *   permLevel 4+ (Food Service groups): own POs + all food_service POs
+   *   permLevel 4+ (all others): global visibility (no restriction)
+   */
+  async getPurchaseOrders(
+    filters: PurchaseOrderQueryDto,
+    userId: string,
+    permLevel: number,
+    userGroups: string[] = [],
+  ): Promise<PurchaseOrderListResponse> {
+    const { page = 1, limit = 25, status, search, dateFrom, dateTo, locationId, fiscalYear, onlyMine, pendingMyApproval, workflowType } = filters;
+    const skip = (page - 1) * limit;
+
+    const userScopeClause = await this.buildUserScopeClause(userId, permLevel, userGroups, onlyMine);
 
     const andClauses: Prisma.purchase_ordersWhereInput[] = [];
 

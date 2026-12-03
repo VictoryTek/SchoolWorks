@@ -45,6 +45,7 @@ import {
 import EditIcon from '@mui/icons-material/Edit';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import { useAuthStore } from '@/store/authStore';
+import { AddToTodoButton } from '@/components/todo/AddToTodoButton';
 import { usePurchaseOrder } from '@/hooks/queries/usePurchaseOrders';
 import { useRequisitionsPermLevel } from '@/hooks/queries/useRequisitionsPermLevel';
 import { vendorsService } from '@/services/referenceDataService';
@@ -818,6 +819,14 @@ export default function PurchaseOrderDetail() {
                   {po.status === 'draft' ? 'Edit Draft' : 'Edit PO Details'}
                 </Button>
               )}
+
+              {/* Add to To-Do (Tech Assistants / admin only; renders nothing for anyone else) */}
+              <AddToTodoButton
+                linkType="PURCHASE_ORDER"
+                linkId={po.id}
+                label={po.poNumber ?? po.reqNumber ?? `REQ-${po.id.slice(0, 8).toUpperCase()}`}
+                fullWidth
+              />
 
               {/* Download PDF */}
               {canPdf && (

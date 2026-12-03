@@ -43,6 +43,7 @@ import { EditCartDialog } from '../../components/DeviceManagement/EditCartDialog
 import { AddDeviceToCartDialog } from '../../components/DeviceManagement/AddDeviceToCartDialog';
 import { ReturnCartItemDialog } from '../../components/DeviceManagement/ReturnCartItemDialog';
 import { useIsMobile } from '../../hooks/useResponsive';
+import { ClearFiltersButton } from '../../components/common/ClearFiltersButton';
 import type { CartStatus, DeviceCartDetail, DeviceCartItemSummary } from '../../types/deviceCart.types';
 
 // ── Status chip config ─────────────────────────────────────────────────────
@@ -410,6 +411,16 @@ export default function CheckedOutCartsPage() {
     debounceRef.current = setTimeout(() => setDebouncedSearch(val), 300);
   }, [setFilters]);
 
+  const filtersActive = !!search || !!statusFilter || !!locationFilter;
+
+  // Also resets the debounced search and cancels its pending timer, or the query
+  // would keep using the old search text.
+  const clearFilters = () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    setDebouncedSearch('');
+    setFilters({ search: '', status: '', location: '', page: '0' });
+  };
+
   // Locations for filter
   const { data: locations } = useQuery({
     queryKey: ['locations'],
@@ -508,6 +519,8 @@ export default function CheckedOutCartsPage() {
               renderInput={(params) => <TextField {...params} label="Location" />}
             />
           )}
+
+          <ClearFiltersButton active={filtersActive} onClear={clearFilters} />
         </Box>
       </Paper>
 

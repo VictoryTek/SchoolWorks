@@ -316,7 +316,7 @@ function formToDto(form: FormState): CreateFieldTripDto {
     followUpActivities:    form.followUpActivities.trim(),
     transportationNeeded:  form.transportationNeeded,
     isOvernightTrip:       form.isOvernightTrip,
-    returnDate:            form.returnDate ? new Date(form.returnDate + 'T12:00:00').toISOString() : null,
+    returnDate:            form.isOvernightTrip && form.returnDate ? new Date(form.returnDate + 'T12:00:00').toISOString() : null,
     alternateTransportation: form.transportationNeeded ? null : (form.alternateTransportation.trim() || null),
     departureTime:         form.transportationNeeded ? (form.transportLoadingTime || '') : form.departureTime.trim(),
     returnTime:            form.transportationNeeded ? (form.transportReturnToSchoolTime || '') : form.returnTime.trim(),
@@ -389,7 +389,7 @@ function validateStep(step: number, form: FormState, isRevision = false, isBusQu
     if (!form.preliminaryActivities.trim()) errors.preliminaryActivities = 'Preliminary activities are required';
     if (!form.followUpActivities.trim()) errors.followUpActivities = 'Follow-up activities are required';
     if (form.isOvernightTrip && !form.returnDate) errors.returnDate = 'Trip end date is required for overnight trips';
-    if (form.returnDate && form.tripDate && form.returnDate <= form.tripDate)
+    if (form.isOvernightTrip && form.returnDate && form.tripDate && form.returnDate <= form.tripDate)
       errors.returnDate = 'Trip end date must be after the trip date';
     if (!form.transportationNeeded && !form.departureTime.trim()) errors.departureTime = 'Departure time is required';
     if (!form.transportationNeeded && !form.returnTime.trim())    errors.returnTime    = 'Return time is required';
@@ -685,7 +685,14 @@ export function FieldTripRequestPage() {
     for (let s = 0; s < STEPS.length; s++) Object.assign(allErrors, validateStep(s, form, isRevision, isBusQuotaFull));
     if (Object.keys(allErrors).length > 0) {
       setErrors(allErrors);
-      setSaveError('Please fix the errors above before submitting.');
+      // The acknowledgement checkbox lives on the first step, so say so: the other errors
+      // are on this step, but this one is easy to miss when the buses question was answered earlier.
+      setSaveError(
+        allErrors.busQuotaAcknowledged
+          ? 'The bus quota is full for this date. You must acknowledge that you are arranging your own transportation before submitting. ' +
+            'Go back to the first step ("Are buses needed for this trip?") and check the acknowledgement box.'
+          : 'Please fix the errors above before submitting.',
+      );
       return;
     }
     setSaveError(null);
@@ -702,6 +709,9 @@ export function FieldTripRequestPage() {
       await submitMutation.mutateAsync(currentId!);
     } catch (err: unknown) {
       setSaveError(err instanceof Error ? err.message : 'Failed to submit');
+      // The server may know a date is full when this page didn't (e.g. the last bus was booked
+      // a moment ago): refresh the counts so the acknowledgement box appears on the first step.
+      queryClient.invalidateQueries({ queryKey: ['field-trip-date-counts'] });
     }
   };
 
@@ -945,26 +955,6 @@ export function FieldTripRequestPage() {
               />
             </Grid>
 
-            {/* Trip End Date — optional, for trips spanning more than one day */}
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField
-                fullWidth
-                label="Trip End Date"
-                type="date"
-                value={form.returnDate}
-                onChange={(e) => handleChange('returnDate', e.target.value)}
-                error={!!errors.returnDate}
-                helperText={
-                  errors.returnDate ??
-                  'Leave blank for a single-day trip. Enter the last day if the trip spans more than one day.'
-                }
-                disabled={isReadOnly}
-                required={form.isOvernightTrip}
-                InputLabelProps={{ shrink: true }}
-                inputProps={{ min: form.tripDate || undefined }}
-              />
-            </Grid>
-
             {/* Is this an overnight trip? */}
             <Grid size={{ xs: 12, sm: 6 }}>
               <FormControl component="fieldset" disabled={isReadOnly}>
@@ -983,6 +973,27 @@ export function FieldTripRequestPage() {
                   <FormControlLabel value="no"  control={<Radio />} label="No"  />
                 </RadioGroup>
               </FormControl>
+
+              {/* Trip End Date — only for overnight trips */}
+              {form.isOvernightTrip && (
+                <TextField
+                  fullWidth
+                  label="Trip End Date"
+                  type="date"
+                  value={form.returnDate}
+                  onChange={(e) => handleChange('returnDate', e.target.value)}
+                  error={!!errors.returnDate}
+                  helperText={
+                    errors.returnDate ??
+                    'Enter the last day of the overnight trip.'
+                  }
+                  disabled={isReadOnly}
+                  required
+                  InputLabelProps={{ shrink: true }}
+                  inputProps={{ min: form.tripDate || undefined }}
+                  sx={{ mt: 2 }}
+                />
+              )}
             </Grid>
 
             {/* Destination */}

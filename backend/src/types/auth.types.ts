@@ -108,6 +108,8 @@ export interface AuthUserInfo {
   isPrincipalOrVP: boolean;
   /** True if user is in the Technology Assistants group */
   isTechAssistant: boolean;
+  /** True if user may use the personal To-Do list (site admin or Tech Assistant — see hasTodoAccess) */
+  canUseTodo: boolean;
   /** Display label for the user's highest-priority Entra group (e.g. "Staff", "Maintenance Director") */
   roleLabel: string | null;
 }

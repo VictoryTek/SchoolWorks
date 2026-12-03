@@ -44,6 +44,7 @@ import { ResponsiveTable } from '../../components/responsive';
 import type { Column } from '../../components/responsive';
 import { PageBackButton } from '../../components/layout/PageBackButton';
 import PlainSelect from '../../components/common/PlainSelect';
+import { ClearFiltersButton } from '../../components/common/ClearFiltersButton';
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
@@ -551,6 +552,10 @@ export default function IntuneDeviceActionsPage() {
                               ),
                             }}
                             sx={{ minWidth: 260 }}
+                          />
+                          <ClearFiltersButton
+                            active={!!deviceFilter}
+                            onClear={() => { setDeviceFilter(''); setDevicePage(0); }}
                           />
                           {deviceSelectedIds.size > 0 && (
                             <Button
@@ -1089,14 +1094,20 @@ export default function IntuneDeviceActionsPage() {
                     : recoReport.inIntuneOnly;
                   return (
                   <>
-                    <TextField
-                      size="small"
-                      placeholder="Filter by device name, serial, model, manufacturer…"
-                      value={inIntuneOnlyFilter}
-                      onChange={(e) => { setInIntuneOnlyFilter(e.target.value); setRecoPage1(0); }}
-                      slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }}
-                      sx={{ mb: 1.5, width: 380 }}
-                    />
+                    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" sx={{ mb: 1.5 }}>
+                      <TextField
+                        size="small"
+                        placeholder="Filter by device name, serial, model, manufacturer…"
+                        value={inIntuneOnlyFilter}
+                        onChange={(e) => { setInIntuneOnlyFilter(e.target.value); setRecoPage1(0); }}
+                        slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }}
+                        sx={{ width: 380 }}
+                      />
+                      <ClearFiltersButton
+                        active={!!inIntuneOnlyFilter}
+                        onClear={() => { setInIntuneOnlyFilter(''); setRecoPage1(0); }}
+                      />
+                    </Stack>
                     {filteredInIntuneOnly.length === 0 ? (
                       <Typography variant="body2" color="text.secondary">No devices match the filter.</Typography>
                     ) : (
@@ -1309,6 +1320,10 @@ export default function IntuneDeviceActionsPage() {
                 ),
               }}
               sx={{ minWidth: 260 }}
+            />
+            <ClearFiltersButton
+              active={!!resultsFilter}
+              onClear={() => { setResultsFilter(''); setResultsPage(0); }}
             />
             {resultsFilter.trim() && (
               <Typography variant="caption" color="text.secondary">

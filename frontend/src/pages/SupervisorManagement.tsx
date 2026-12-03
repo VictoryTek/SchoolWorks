@@ -48,6 +48,7 @@ import {
   useRemoveSupervisor,
 } from '../hooks/mutations/useLocationMutations';
 import PlainSelect from '../components/common/PlainSelect';
+import { ClearFiltersButton } from '../components/common/ClearFiltersButton';
 import MenuItem from '@mui/material/MenuItem';
 
 interface User {
@@ -193,6 +194,7 @@ const LocationsTab: React.FC<LocationsTabProps> = ({ locations, onAddLocation, o
             <MenuItem value="DEPARTMENT">Departments</MenuItem>
             <MenuItem value="PROGRAM">Programs</MenuItem>
           </PlainSelect>
+          <ClearFiltersButton active={filter !== 'ALL'} onClear={() => setFilter('ALL')} />
         </Box>
         <Button variant="contained" onClick={onAddLocation}>
           + Add Location

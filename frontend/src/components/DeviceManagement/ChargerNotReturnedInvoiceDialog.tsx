@@ -11,8 +11,11 @@ interface ChargerNotReturnedInvoiceDialogProps {
   equipmentId: string;
   userId?: string;
   assignmentId: string;
-  chargerAssignmentId: string;
+  /** Omitted for a replaced charger — the assignment row now points at the new charger. */
+  chargerAssignmentId?: string;
   chargerSerialNumber: string;
+  /** Overrides the default "Charger not returned" text used for the incident description and invoice notes. */
+  notes?: string;
 }
 
 // Skips the multi-step incident wizard for the "charger not returned" case —
@@ -28,9 +31,12 @@ export function ChargerNotReturnedInvoiceDialog({
   assignmentId,
   chargerAssignmentId,
   chargerSerialNumber,
+  notes,
 }: ChargerNotReturnedInvoiceDialogProps) {
   const [incidentId, setIncidentId] = useState<string | null>(null);
   const createdForRef = useRef<string | null>(null);
+  const invoiceNotes = notes ?? `Charger not returned — S/N: ${chargerSerialNumber}`;
+  const createKey = chargerAssignmentId ?? `${assignmentId}:${chargerSerialNumber}`;
 
   const createIncidentMutation = useMutation({
     mutationFn: () => damageIncidentService.create({
@@ -38,6 +44,7 @@ export function ChargerNotReturnedInvoiceDialog({
       userId,
       assignmentId,
       chargerAssignmentId,
+      ...(notes && { description: notes }),
       damageType: 'missing_charger',
       severity: 'moderate',
       intent: 'intentional',
@@ -62,12 +69,12 @@ export function ChargerNotReturnedInvoiceDialog({
       createdForRef.current = null;
       return;
     }
-    if (createdForRef.current !== chargerAssignmentId) {
-      createdForRef.current = chargerAssignmentId;
+    if (createdForRef.current !== createKey) {
+      createdForRef.current = createKey;
       createIncidentMutation.mutate();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, chargerAssignmentId]);
+  }, [open, createKey]);
 
   if (!open) return null;
 
@@ -99,7 +106,7 @@ export function ChargerNotReturnedInvoiceDialog({
         onCreated();
       }}
       prefillIncidentId={incidentId}
-      initialNotes={`Charger not returned — S/N: ${chargerSerialNumber}`}
+      initialNotes={invoiceNotes}
     />
   );
 }

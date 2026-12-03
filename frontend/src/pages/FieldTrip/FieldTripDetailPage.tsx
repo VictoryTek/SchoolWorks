@@ -30,6 +30,7 @@ import {
   Typography,
 } from '@mui/material';
 import { PageBackButton } from '../../components/layout/PageBackButton';
+import { AddToTodoButton } from '../../components/todo/AddToTodoButton';
 import EditIcon from '@mui/icons-material/Edit';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CancelIcon from '@mui/icons-material/Cancel';
@@ -300,6 +301,8 @@ export function FieldTripDetailPage() {
               Edit &amp; Revise
             </Button>
           )}
+          {/* Tech Assistants / admin only; renders nothing for anyone else */}
+          <AddToTodoButton linkType="FIELD_TRIP" linkId={trip.id} label={trip.destination} />
           <Button
             variant="outlined"
             size="small"

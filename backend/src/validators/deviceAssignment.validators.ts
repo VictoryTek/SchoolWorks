@@ -31,6 +31,9 @@ export const CheckinSchema = z.object({
 
 export const AssignChargerSchema = z.object({
   serialNumber: z.string().min(1, 'Charger serial number is required').max(200),
+  // Required by the service only when a charger is being replaced (not first assigned).
+  replaceReason: z.enum(['broken', 'lost']).optional(),
+  replaceNotes:  z.string().trim().max(500).optional(),
 });
 
 export const UpdateAssignmentSchema = z.object({

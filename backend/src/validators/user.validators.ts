@@ -80,6 +80,16 @@ export const SearchUsersQuerySchema = z.object({
 });
 
 /**
+ * Validation schema for the Device Management user directory (paginated, display-safe list)
+ */
+export const UserDirectoryQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100, 'Limit must be 100 or fewer').default(25),
+  search: z.string().trim().max(200, 'Search term must be 200 characters or fewer').default(''),
+  accountType: z.enum(['student', 'staff']).optional(),
+});
+
+/**
  * TypeScript type exports (inferred from schemas)
  */
 export type UserIdParam = z.infer<typeof UserIdParamSchema>;
@@ -87,3 +97,4 @@ export type GetUsersQuery = z.infer<typeof GetUsersQuerySchema>;
 export type UpdateUserRole = z.infer<typeof UpdateUserRoleSchema>;
 export type AddUserSupervisor = z.infer<typeof AddUserSupervisorSchema>;
 export type SearchUsersQuery = z.infer<typeof SearchUsersQuerySchema>;
+export type UserDirectoryQuery = z.infer<typeof UserDirectoryQuerySchema>;

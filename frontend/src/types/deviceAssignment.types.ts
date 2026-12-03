@@ -23,12 +23,24 @@ export interface DeviceAssignmentEquipment {
   models: { name: string } | null;
 }
 
+export type ChargerReplaceReason = 'broken' | 'lost';
+
+export interface ChargerReplacementRecord {
+  id: string;
+  reason: ChargerReplaceReason;
+  notes: string | null;
+  replacedAt: string;
+  oldCharger: { serialNumber: string };
+}
+
 export interface OpenChargerAssignment {
   id: string;
   /** Present only from getByUser (user checkout history) — the charger's own checkout date. */
   checkoutAt?: string;
   returnedAt: string | null;
   charger: { id: string; serialNumber: string };
+  /** Present only from getByUser — chargers swapped out of this checkout, and why. */
+  replacements?: ChargerReplacementRecord[];
 }
 
 export interface DeviceAssignment {

@@ -19,12 +19,15 @@ import {
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AddIcon from '@mui/icons-material/Add';
+import EditIcon from '@mui/icons-material/Edit';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { incidentService } from '../../services/incident.service';
 import { InvoiceStatusChip } from '../../components/DeviceManagement/InvoiceStatusChip';
 import { PhotoUploadGrid } from '../../components/DeviceManagement/PhotoUploadGrid';
 import CreateInvoiceDialog from '../../components/DeviceManagement/CreateInvoiceDialog';
 import IncidentWizard from '../../components/incidents/IncidentWizard';
+import EditIncidentDialog from '../../components/incidents/EditIncidentDialog';
+import { AddToTodoButton } from '../../components/todo/AddToTodoButton';
 import { goesStraightToInvoice } from '../../components/DeviceManagement/damageOptions';
 import type { DamageIncident } from '../../types/damageIncident.types';
 import type { IncidentIntent, InvoiceStatus } from '@mgspe/shared-types';
@@ -71,17 +74,26 @@ function buildDisplaySteps(incident: DamageIncident): DisplayStep[] {
     );
   }
 
-  steps.push(
-    { key: 'INVOICED', label: 'Invoice', completed: hasInvoice },
-    { key: 'CLOSED',   label: 'Closed',  completed: isClosed },
-  );
+  // Not User-Caused incidents are never invoiced, so don't show an Invoice step that can
+  // never complete (unless staff added an invoice by hand).
+  if (incident.intent !== 'not_user_caused' || hasInvoice) {
+    steps.push({ key: 'INVOICED', label: 'Invoice', completed: hasInvoice });
+  }
+  steps.push({ key: 'CLOSED', label: 'Closed', completed: isClosed });
 
   return steps;
 }
 
-const INTENT_COLORS: Record<IncidentIntent, 'info' | 'error'> = {
-  accidental:  'info',
-  intentional: 'error',
+const INTENT_COLORS: Record<IncidentIntent, 'info' | 'error' | 'default'> = {
+  accidental:      'info',
+  intentional:     'error',
+  not_user_caused: 'default',
+};
+
+const INTENT_LABELS: Record<IncidentIntent, string> = {
+  accidental:      'Accidental',
+  intentional:     'Intentional',
+  not_user_caused: 'Not User-Caused',
 };
 
 function getNextActionLabel(incident: DamageIncident): string | null {
@@ -109,6 +121,7 @@ export default function IncidentDetailPage() {
 
   const [wizardOpen, setWizardOpen] = useState(false);
   const [createInvoiceOpen, setCreateInvoiceOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
 
   const { data: incident, isLoading, isError } = useQuery<DamageIncident>({
     queryKey: ['damage-incidents', id],
@@ -150,6 +163,13 @@ export default function IncidentDetailPage() {
           {incident.incidentNumber ?? `Incident ${incident.id.slice(0, 8)}`}
         </Typography>
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+          {/* Tech Assistants / admin only; renders nothing for anyone else */}
+          <AddToTodoButton
+            linkType="INCIDENT"
+            linkId={incident.id}
+            label={incident.incidentNumber ?? `Incident ${incident.id.slice(0, 8)}`}
+            size="medium"
+          />
           <Button
             variant="outlined"
             startIcon={<AddIcon />}
@@ -175,7 +195,15 @@ export default function IncidentDetailPage() {
         {/* ── Left column: info card ── */}
         <Grid size={{ xs: 12, md: 6 }}>
           <Card variant="outlined" sx={{ height: '100%' }}>
-            <CardHeader title="Incident Details" titleTypographyProps={{ variant: 'subtitle1', fontWeight: 600 }} />
+            <CardHeader
+              title="Incident Details"
+              titleTypographyProps={{ variant: 'subtitle1', fontWeight: 600 }}
+              action={
+                <Button size="small" startIcon={<EditIcon />} onClick={() => setEditOpen(true)}>
+                  Edit
+                </Button>
+              }
+            />
             <Divider />
             <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
 
@@ -195,7 +223,7 @@ export default function IncidentDetailPage() {
                 <Typography variant="caption" color="text.secondary">Intent</Typography>
                 <Box>
                   {incident.intent
-                    ? <Chip size="small" label={incident.intent.charAt(0).toUpperCase() + incident.intent.slice(1)} color={INTENT_COLORS[incident.intent]} />
+                    ? <Chip size="small" label={INTENT_LABELS[incident.intent]} color={INTENT_COLORS[incident.intent]} />
                     : <Typography variant="body2">—</Typography>}
                 </Box>
               </Box>
@@ -227,6 +255,13 @@ export default function IncidentDetailPage() {
                 <Typography variant="caption" color="text.secondary">Linked User</Typography>
                 <Typography variant="body2">
                   {incident.user ? `${incident.user.firstName} ${incident.user.lastName}` : '—'}
+                </Typography>
+              </Box>
+
+              <Box>
+                <Typography variant="caption" color="text.secondary">Estimated Cost</Typography>
+                <Typography variant="body2">
+                  {incident.estimatedCost != null ? `$${parseFloat(incident.estimatedCost).toFixed(2)}` : '—'}
                 </Typography>
               </Box>
 
@@ -323,6 +358,14 @@ export default function IncidentDetailPage() {
         onClose={() => setWizardOpen(false)}
         initialIncident={incident}
       />
+
+      {editOpen && (
+        <EditIncidentDialog
+          open
+          onClose={() => setEditOpen(false)}
+          incident={incident}
+        />
+      )}
 
       <CreateInvoiceDialog
         open={createInvoiceOpen}

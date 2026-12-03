@@ -763,7 +763,14 @@ export async function getUserIncidentSummary(userId: string) {
   // Do not widen them for general "how many incidents has this user had" display
   // purposes; use `allTotalCount` (and the general-purpose `activeCount`/`yearCount`
   // below) for that instead.
-  const userOnlyWhere = { userId, equipmentId: null } as const;
+  // Not User-Caused incidents (e.g. a hardware failure) are not the user's doing either,
+  // so they are excluded too. The explicit `intent: null` branch keeps older incidents
+  // that have no intent: a plain `not` filter would drop them.
+  const userOnlyWhere = {
+    userId,
+    equipmentId: null,
+    OR: [{ intent: null }, { intent: { not: 'not_user_caused' } }],
+  };
   // General-purpose: every incident linked to this user, device or not — for
   // display contexts (e.g. the user's checkout history page) that aren't the
   // consultation policy.

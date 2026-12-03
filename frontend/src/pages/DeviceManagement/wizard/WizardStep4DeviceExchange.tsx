@@ -41,6 +41,8 @@ interface WizardStep4DeviceExchangeProps {
   step1:            Partial<Step1Values>;
   createdIncident:  DamageIncident;
   onBack:           () => void;
+  /** Awaited just before the exchange request (the exchange checks the damaged device in). */
+  onBeforeExchange?: () => Promise<void>;
   onFinish:         (incident: DamageIncident) => void;
 }
 
@@ -72,6 +74,7 @@ export default function WizardStep4DeviceExchange({
   step1,
   createdIncident,
   onBack,
+  onBeforeExchange,
   onFinish,
 }: WizardStep4DeviceExchangeProps) {
   const queryClient = useQueryClient();
@@ -153,7 +156,8 @@ export default function WizardStep4DeviceExchange({
 
   // ── Exchange mutation ────────────────────────────────────────────────────
   const exchangeMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
+      await onBeforeExchange?.();
       // The device is already known damaged from Step 2 — no need to ask again.
       const checkin = hasAssignment ? {
         assignmentId:    prefillAssignmentId!,

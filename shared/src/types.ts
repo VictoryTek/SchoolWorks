@@ -204,7 +204,7 @@ export interface RoomWithAssignments extends Room {
 export type AssigneeType        = 'student' | 'staff';
 export type CheckoutCondition   = 'perfect' | 'good' | 'fair' | 'damaged';
 export type DamageType          =
-  | 'broken_screen' | 'liquid_damage' | 'physical_damage'
+  | 'broken_screen' | 'liquid_damage' | 'physical_damage' | 'broken_hinge'
   | 'missing_keys'   | 'missing_charger' | 'missing_device' | 'other';
 export type DamageSeverity      = 'minor' | 'moderate' | 'severe' | 'total_loss';
 export type DamageIncidentStatus = 'reported' | 'invoiced' | 'in_repair' | 'resolved' | 'waived';
@@ -213,8 +213,8 @@ export type RepairTicketStatus  =
   | 'returned' | 'unrepairable'  | 'cancelled';
 export type InvoiceStatus       = 'draft' | 'sent' | 'paid' | 'waived' | 'collections';
 
-/** Whether the damage was deliberate or accidental — drives wizard routing */
-export type IncidentIntent = 'accidental' | 'intentional';
+/** Whether the damage was deliberate, accidental, or not caused by the user (e.g. hardware failure) — drives wizard routing */
+export type IncidentIntent = 'accidental' | 'intentional' | 'not_user_caused';
 
 /** Fine-grained position in the unified incident wizard state machine */
 export type IncidentWorkflowStep =

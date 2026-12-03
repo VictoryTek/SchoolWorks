@@ -6,6 +6,8 @@ import { AuthRequest } from '../middleware/auth';
 import { TransportationReportService } from '../services/transportationReport.service';
 import { handleControllerError } from '../utils/errorHandler';
 import { prisma } from '../lib/prisma';
+import { getFuelReport as buildFuelReport } from '../services/fuelReport.service';
+import { FuelReportQuerySchema } from '../validators/fuelReport.validators';
 import {
   MonthlyReportQuerySchema,
   DateRangeQuerySchema,
@@ -19,6 +21,16 @@ export const getMonthlyFuelReport = async (req: AuthRequest, res: Response): Pro
     const { month } = MonthlyReportQuerySchema.parse(req.query);
     const report = await service.getMonthlyFuelReport(month);
     res.json(report);
+  } catch (error) {
+    handleControllerError(error, res);
+  }
+};
+
+export const getFuelReport = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    // Parsed here (not in middleware): Express 5's req.query can't be reassigned.
+    const query = FuelReportQuerySchema.parse(req.query);
+    res.json(await buildFuelReport(query));
   } catch (error) {
     handleControllerError(error, res);
   }

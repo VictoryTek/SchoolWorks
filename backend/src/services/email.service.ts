@@ -463,6 +463,90 @@ export async function sendWorkOrderLongTerm(
 }
 
 /**
+ * Notify the submitter and any active input-request recipients that a new
+ * comment was added to a work order. Opt-in per the caller (the "notify"
+ * switch on the comment composer, shown only for plain comments with no
+ * accompanying status/priority/assignment/input-request action).
+ * Email failures are logged but never block the main workflow.
+ */
+export async function sendWorkOrderCommentAdded(
+  workOrder: {
+    workOrderNumber: string;
+    department: string;
+    priority: string;
+    locationName?: string | null;
+    workOrderId?: string;
+  },
+  recipientEmails: string | string[],
+  authorName: string,
+  commentBody: string,
+): Promise<void> {
+  const deptLabel = workOrder.department === 'TECHNOLOGY' ? 'Technology' : 'Maintenance';
+  const deptColor = workOrder.department === 'TECHNOLOGY' ? '#1565C0' : '#E65100';
+
+  await sendMail({
+    to:      recipientEmails,
+    subject: `New Comment on Work Order: ${workOrder.workOrderNumber}`,
+    context: 'work_order_comment_notify',
+    relatedEntityId: workOrder.workOrderId,
+    html: `
+      <h2 style="color:${deptColor};">${escapeHtml(authorName)} Commented on a ${escapeHtml(deptLabel)} Work Order</h2>
+      ${workOrder.workOrderId ? `<p style="margin-top:16px;"><a href="${escapeHtml(process.env.APP_URL ?? '')}/work-orders/${escapeHtml(workOrder.workOrderId)}" style="display:inline-block;padding:10px 20px;background-color:${deptColor};color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;">View Work Order</a></p>` : ''}
+      <table style="border-collapse:collapse;width:100%;margin-top:16px;">
+        <tr><td style="padding:4px 8px;font-weight:bold;">Work Order #:</td>
+            <td style="padding:4px 8px;">${escapeHtml(workOrder.workOrderNumber)}</td></tr>
+        <tr><td style="padding:4px 8px;font-weight:bold;">Department:</td>
+            <td style="padding:4px 8px;">${escapeHtml(deptLabel)}</td></tr>
+        <tr><td style="padding:4px 8px;font-weight:bold;">Priority:</td>
+            <td style="padding:4px 8px;">${escapeHtml(workOrder.priority)}</td></tr>
+        ${workOrder.locationName ? `<tr><td style="padding:4px 8px;font-weight:bold;">Location:</td>
+            <td style="padding:4px 8px;">${escapeHtml(workOrder.locationName)}</td></tr>` : ''}
+      </table>
+      <div style="margin-top:16px;"><strong>Comment:</strong><p style="margin:4px 0 0;white-space:pre-wrap;">${escapeHtml(commentBody)}</p></div>
+    `,
+  });
+}
+
+const TODO_PRIORITY_LABELS: Record<string, string> = { LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High', URGENT: 'Urgent' };
+
+/**
+ * One digest per person listing the to-dos that are due, overdue or whose snooze has just
+ * ended. Sent by the 'todo-reminders' scheduler job; sendMail honors the recipient's email
+ * opt-out and fans the subject out as a web push (opening the dashboard).
+ * Everything user-supplied is HTML-escaped. Email failures never block the job.
+ */
+export async function sendTodoDigestEmail(
+  to: string,
+  recipientName: string,
+  items: Array<{ title: string; dueDate: string | null; overdue: boolean; priority: string; linkLabel?: string | null }>,
+): Promise<void> {
+  if (items.length === 0) return;
+
+  const rows = items.map((item) => {
+    const due = item.dueDate
+      ? `${item.overdue ? '<strong style="color:#c62828;">Overdue</strong> · ' : ''}${escapeHtml(item.dueDate)}`
+      : 'Back from snooze';
+    const priority = item.priority !== 'MEDIUM' ? ` · ${escapeHtml(TODO_PRIORITY_LABELS[item.priority] ?? item.priority)}` : '';
+    const linked = item.linkLabel ? `<br/><span style="color:#555;">${escapeHtml(item.linkLabel)}</span>` : '';
+    return `<tr>
+      <td style="padding:6px 8px;border-bottom:1px solid #eee;"><strong>${escapeHtml(item.title)}</strong>${linked}</td>
+      <td style="padding:6px 8px;border-bottom:1px solid #eee;white-space:nowrap;">${due}${priority}</td>
+    </tr>`;
+  }).join('');
+
+  await sendMail({
+    to,
+    subject: `Your To-Do list: ${items.length} item${items.length === 1 ? '' : 's'} need${items.length === 1 ? 's' : ''} attention`,
+    context: 'todo_digest',
+    html: `
+      <h2 style="color:#1565C0;">Hi ${escapeHtml(recipientName)}, these to-dos need your attention</h2>
+      <table style="border-collapse:collapse;width:100%;margin-top:16px;">${rows}</table>
+      <p style="margin-top:16px;"><a href="${escapeHtml(process.env.APP_URL ?? '')}/dashboard" style="display:inline-block;padding:10px 20px;background-color:#1565C0;color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;">Open your To-Do list</a></p>
+    `,
+  });
+}
+
+/**
  * Notify a user that someone has requested their input on a work order.
  * Called after WorkOrderService.requestInput().
  * Email failures are logged but never block the main workflow.

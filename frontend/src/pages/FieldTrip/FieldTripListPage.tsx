@@ -26,6 +26,7 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import SearchIcon from '@mui/icons-material/Search';
 import { useIsMobile } from '@/hooks/useResponsive';
+import { ClearFiltersButton } from '@/components/common/ClearFiltersButton';
 import { fieldTripService } from '@/services/fieldTrip.service';
 import type { FieldTripRequest, FieldTripStatus, StatusChipColor } from '@/types/fieldTrip.types';
 import {
@@ -132,6 +133,8 @@ export function FieldTripListPage() {
   );
 
   const activeFilterCount = statusFilter ? 1 : 0;
+  const filtersActive = !!search || !!statusFilter;
+  const clearFilters = () => { setFilters({ search: '', status: '', page: '0' }); };
 
   return (
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
@@ -176,13 +179,10 @@ export function FieldTripListPage() {
                     <MenuItem key={val} value={val}>{label}</MenuItem>
                   ))}
                 </Select>
-                <Button
-                  size="small"
-                  variant="text"
-                  onClick={() => { setFilters({ status: '', search: '', page: '0' }); setFilterDrawerOpen(false); }}
-                >
-                  Clear Filters
-                </Button>
+                <ClearFiltersButton
+                  active={filtersActive}
+                  onClear={() => { clearFilters(); setFilterDrawerOpen(false); }}
+                />
               </Box>
             </Paper>
           )}
@@ -216,6 +216,7 @@ export function FieldTripListPage() {
               <MenuItem key={val} value={val}>{label}</MenuItem>
             ))}
           </Select>
+          <ClearFiltersButton active={filtersActive} onClear={clearFilters} />
         </Box>
       )}
 

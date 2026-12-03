@@ -39,6 +39,7 @@ import {
 } from '@/types/transportationRequest.types';
 import { ResponsiveTable, MobileFilterBar, Column } from '@/components/responsive';
 import { useIsMobile } from '@/hooks/useResponsive';
+import { ClearFiltersButton } from '@/components/common/ClearFiltersButton';
 
 const columns: Column<TransportationRequest>[] = [
   {
@@ -122,6 +123,9 @@ export function TransportationRequestsPage() {
   const page         = Number(filters.page) || 0;
   const rowsPerPage  = Number(filters.rows) || 25;
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
+
+  const filtersActive = !!(statusFilter || fromFilter || toFilter || searchFilter);
+  const clearFilters = () => { setFilters({ status: '', from: '', to: '', search: '', page: '0' }); };
 
   const query = {
     ...(statusFilter ? { status: statusFilter } : {}),
@@ -216,13 +220,10 @@ export function TransportationRequestsPage() {
                   InputLabelProps={{ shrink: true }}
                   fullWidth
                 />
-                <Button
-                  size="small"
-                  variant="text"
-                  onClick={() => { setFilters({ status: '', from: '', to: '', search: '', page: '0' }); setFilterDrawerOpen(false); }}
-                >
-                  Clear Filters
-                </Button>
+                <ClearFiltersButton
+                  active={filtersActive}
+                  onClear={() => { clearFilters(); setFilterDrawerOpen(false); }}
+                />
               </Box>
             </Paper>
           )}
@@ -280,14 +281,7 @@ export function TransportationRequestsPage() {
             InputLabelProps={{ shrink: true }}
             sx={{ width: 150 }}
           />
-          {(statusFilter || fromFilter || toFilter || searchFilter) && (
-            <Button
-              variant="text"
-              onClick={() => { setFilters({ status: '', from: '', to: '', search: '', page: '0' }); }}
-            >
-              Clear Filters
-            </Button>
-          )}
+          <ClearFiltersButton active={filtersActive} onClear={clearFilters} />
           {!fromFilter && !toFilter && (
             <Typography variant="caption" color="text.secondary" sx={{ alignSelf: 'center' }}>
               Showing upcoming trips and any still awaiting approval — pick a date range to view past trips.

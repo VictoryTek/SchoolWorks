@@ -8,6 +8,7 @@ export const DAMAGE_TYPES: { value: DamageType; label: string }[] = [
   { value: 'broken_screen',    label: 'Broken Screen' },
   { value: 'liquid_damage',    label: 'Liquid Damage' },
   { value: 'physical_damage',  label: 'Physical Damage' },
+  { value: 'broken_hinge',     label: 'Broken Hinge' },
   { value: 'missing_keys',     label: 'Missing Keys' },
   { value: 'missing_charger',  label: 'Missing Charger' },
   { value: 'missing_device',   label: 'Missing Device' },
@@ -31,11 +32,16 @@ export const SEVERITY_COLORS: Record<string, 'success' | 'warning' | 'error' | '
 /**
  * A lost device (Missing Device, Total Loss) has nothing to repair, so like
  * intentional damage it skips the repair ticket and goes straight to invoice.
+ * Not User-Caused incidents are never invoiced, so they stay on the repair path
+ * even for a lost device.
  */
 export function goesStraightToInvoice(inc: {
   intent?: string | null;
   damageType?: string | null;
   severity?: string | null;
 }): boolean {
-  return inc.intent === 'intentional' || (inc.damageType === 'missing_device' && inc.severity === 'total_loss');
+  return (
+    inc.intent === 'intentional' ||
+    (inc.intent !== 'not_user_caused' && inc.damageType === 'missing_device' && inc.severity === 'total_loss')
+  );
 }

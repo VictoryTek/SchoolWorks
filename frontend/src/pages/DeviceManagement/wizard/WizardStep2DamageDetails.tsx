@@ -21,6 +21,7 @@ const DAMAGE_TYPES: { value: DamageType; label: string }[] = [
   { value: 'broken_screen',    label: 'Broken Screen' },
   { value: 'liquid_damage',    label: 'Liquid Damage' },
   { value: 'physical_damage',  label: 'Physical Damage' },
+  { value: 'broken_hinge',     label: 'Broken Hinge' },
   { value: 'missing_keys',     label: 'Missing Keys' },
   { value: 'missing_charger',  label: 'Missing Charger' },
   { value: 'missing_device',   label: 'Missing Device' },
@@ -93,8 +94,9 @@ export default function WizardStep2DamageDetails({ values, onChange, errors }: W
           value={values.intent ?? ''}
           onChange={(e) => onChange({ intent: e.target.value as Step2Values['intent'] })}
         >
-          <FormControlLabel value="accidental"  control={<Radio />} label="Accidental" />
-          <FormControlLabel value="intentional" control={<Radio />} label="Intentional" />
+          <FormControlLabel value="accidental"      control={<Radio />} label="Accidental" />
+          <FormControlLabel value="intentional"     control={<Radio />} label="Intentional" />
+          <FormControlLabel value="not_user_caused" control={<Radio />} label="Not User-Caused" />
         </RadioGroup>
         {errors.intent && <FormHelperText>{errors.intent}</FormHelperText>}
       </FormControl>
@@ -111,6 +113,14 @@ export default function WizardStep2DamageDetails({ values, onChange, errors }: W
         <Alert severity="warning" sx={{ mt: 0 }}>
           <Typography variant="body2">
             A lost device (Missing Device, Total Loss) will proceed directly to invoice — no repair ticket will be created.
+          </Typography>
+        </Alert>
+      )}
+
+      {values.intent === 'not_user_caused' && (
+        <Alert severity="info" sx={{ mt: 0 }}>
+          <Typography variant="body2">
+            This will proceed to <strong>repair</strong> — no invoice will be created, since the user isn't responsible for the damage.
           </Typography>
         </Alert>
       )}

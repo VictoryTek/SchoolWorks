@@ -13,8 +13,9 @@ import { MvrRecordService } from './mvrRecord.service';
 import { runProvisioningJob } from './userProvision.service';
 import { sendProvisioningReport } from './email.service';
 import { runSynergyCsvExportJob } from './synergyExport.service';
+import { runTodoReminderJob } from './todo.service';
 
-type JobKey = 'sync-staff' | 'sync-students' | 'sync-locations' | 'sync-supervisors' | 'transportation-dot-reminders' | 'transportation-license-reminders' | 'transportation-mvr-reminders' | 'provisioning-sync' | 'provisioning-sync-staff' | 'provisioning-sync-students' | 'provisioning-audit-cleanup' | 'synergy-csv-export';
+type JobKey = 'sync-staff' | 'sync-students' | 'sync-locations' | 'sync-supervisors' | 'transportation-dot-reminders' | 'transportation-license-reminders' | 'transportation-mvr-reminders' | 'provisioning-sync' | 'provisioning-sync-staff' | 'provisioning-sync-students' | 'provisioning-audit-cleanup' | 'synergy-csv-export' | 'todo-reminders';
 
 const VALID_JOB_KEYS: JobKey[] = [
   'sync-staff',
@@ -29,6 +30,7 @@ const VALID_JOB_KEYS: JobKey[] = [
   'provisioning-sync-students',
   'provisioning-audit-cleanup',
   'synergy-csv-export',
+  'todo-reminders',
 ];
 
 const TIMEZONE = process.env.TZ || 'America/Chicago';
@@ -46,6 +48,7 @@ const DEFAULT_CRON: Record<JobKey, string> = {
   'provisioning-sync-students':    '0 3 * * *',
   'provisioning-audit-cleanup':    '0 2 * * 0',  // weekly Sunday 2 AM
   'synergy-csv-export':            '0 5 * * *',  // daily 5 AM, after the 3 AM sync/provisioning jobs
+  'todo-reminders':                '0 7 * * 1-5', // weekdays 7 AM (disabled until an admin enables it)
 };
 
 export interface JobScheduleRecord {
@@ -255,6 +258,10 @@ class SchedulerService {
 
     if (jobKey === 'synergy-csv-export') {
       return await runSynergyCsvExportJob();
+    }
+
+    if (jobKey === 'todo-reminders') {
+      return await runTodoReminderJob();
     }
 
     const graphClient = await createGraphClient();

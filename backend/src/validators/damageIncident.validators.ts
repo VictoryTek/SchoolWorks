@@ -2,9 +2,9 @@ import { z } from 'zod';
 
 // ─── Shared enums ─────────────────────────────────────────────────────────────
 
-export const DamageTypeEnum     = z.enum(['broken_screen', 'liquid_damage', 'physical_damage', 'missing_keys', 'missing_charger', 'missing_device', 'other']);
+export const DamageTypeEnum     = z.enum(['broken_screen', 'liquid_damage', 'physical_damage', 'broken_hinge', 'missing_keys', 'missing_charger', 'missing_device', 'other']);
 export const DamageSeverityEnum = z.enum(['minor', 'moderate', 'severe', 'total_loss']);
-const IncidentIntentEnum = z.enum(['accidental', 'intentional']);
+const IncidentIntentEnum = z.enum(['accidental', 'intentional', 'not_user_caused']);
 
 export const IncidentWorkflowStepEnum = z.enum([
   'DAMAGE_REPORTED', 'PENDING_REPAIR', 'IN_REPAIR',

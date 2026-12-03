@@ -1,5 +1,6 @@
 import { useState, type ChangeEvent } from 'react';
 import { useAutoFocusSearch } from '@/hooks/useAutoFocusSearch';
+import { ClearFiltersButton } from '@/components/common/ClearFiltersButton';
 import {
   Alert,
   Box,
@@ -119,6 +120,15 @@ export default function AdminEmailQueueTab() {
 
   const handleSearchSubmit = () => {
     setSearch(searchInput);
+    setPage(0);
+  };
+
+  // A typed-but-not-yet-submitted search counts too, so it can be cleared.
+  const filtersActive = !!statusFilter || !!search || !!searchInput;
+  const clearFilters = () => {
+    setStatusFilter('');
+    setSearch('');
+    setSearchInput('');
     setPage(0);
   };
 
@@ -264,6 +274,8 @@ export default function AdminEmailQueueTab() {
           }}
           sx={{ minWidth: 240 }}
         />
+
+        <ClearFiltersButton active={filtersActive} onClear={clearFilters} />
 
         <Box flex={1} />
 

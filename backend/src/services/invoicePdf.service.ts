@@ -4,9 +4,11 @@ import { createLogger } from '../lib/logger';
 const log = createLogger('InvoicePdfService');
 
 const DAMAGE_LABELS: Record<string, string> = {
-  cracked_screen:  'Cracked Screen',
+  broken_screen:   'Broken Screen',
+  cracked_screen:  'Cracked Screen', // legacy key, kept for any older incident rows
   liquid_damage:   'Liquid Damage',
   physical_damage: 'Physical Damage',
+  broken_hinge:    'Broken Hinge',
   missing_keys:    'Missing Keys',
   missing_charger: 'Missing Charger',
   missing_device:  'Missing Device',

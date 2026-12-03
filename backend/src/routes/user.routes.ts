@@ -11,6 +11,7 @@ import {
   UpdateUserRoleSchema,
   AddUserSupervisorSchema,
   SearchUsersQuerySchema,
+  UserDirectoryQuerySchema,
 } from '../validators/user.validators';
 import {
   getUsers,
@@ -28,6 +29,7 @@ import {
   searchUsers,
   getUserSummary,
   getUserIncidentSummaryController,
+  getUserDirectory,
 } from '../controllers/user.controller';
 
 const router = express.Router();
@@ -40,6 +42,17 @@ router.get(
   validateRequest(SearchUsersQuerySchema, 'query'),
   requireModule('TECHNOLOGY', 1),
   searchUsers
+);
+
+// Paginated user directory for the Device Management Checkouts "Users" tab — display fields only.
+// Accessible to device management users (not admin-only); the admin-only list below is unchanged.
+// Must be declared BEFORE router.use(requireAdmin) to bypass the admin gate
+router.get(
+  '/directory',
+  authenticate,
+  requireDeviceManagementAccess(),
+  validateRequest(UserDirectoryQuerySchema, 'query'),
+  getUserDirectory,
 );
 
 // Current user's own record (including permissions) — any authenticated user

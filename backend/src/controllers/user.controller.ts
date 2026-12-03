@@ -3,6 +3,7 @@ import { AuthRequest } from '../middleware/auth';
 import { UserService } from '../services/user.service';
 import { getUserIncidentSummary } from '../services/damageIncident.service';
 import { handleControllerError } from '../utils/errorHandler';
+import { UserDirectoryQuerySchema } from '../validators/user.validators';
 import { prisma } from '../lib/prisma';
 import { loggers } from '../lib/logger';
 
@@ -211,6 +212,22 @@ export const searchUsers = async (req: Request, res: Response) => {
 
     const users = await userService.searchForAutocomplete(q, limit, locationId, staffOnly, workOrderDepartment);
     res.json(users);
+  } catch (error) {
+    handleControllerError(error, res);
+  }
+};
+
+/**
+ * Paginated user directory (display fields only — no role, entraId, isActive or timestamps).
+ * Protected by requireDeviceManagementAccess() — not admin-only.
+ * The validator middleware checks the query but cannot replace the read-only req.query,
+ * so the controller re-parses it to get the defaults and coerced numbers.
+ */
+export const getUserDirectory = async (req: Request, res: Response) => {
+  try {
+    const query = UserDirectoryQuerySchema.parse(req.query);
+    const result = await userService.findAllForDirectory(query);
+    res.json(result);
   } catch (error) {
     handleControllerError(error, res);
   }

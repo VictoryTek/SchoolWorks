@@ -23,6 +23,8 @@ interface User {
   canSeeAllLocations?: boolean;
   isPrincipalOrVP?: boolean;
   isTechAssistant?: boolean;
+  /** May use the personal To-Do list (site admin or Tech Assistant). Computed by the backend. */
+  canUseTodo?: boolean;
   permLevels?: {
     TECHNOLOGY: number;
     MAINTENANCE: number;
@@ -97,6 +99,10 @@ export const selectIsAdmin = (state: AuthState): boolean =>
 /** True when the signed-in user belongs to the Tech Assistants Entra group. */
 export const selectIsTechAssistant = (state: AuthState): boolean =>
   state.user?.isTechAssistant ?? false;
+
+/** True when the signed-in user may use the personal To-Do list (decided by the backend). */
+export const selectCanUseTodo = (state: AuthState): boolean =>
+  state.user?.canUseTodo ?? false;
 
 /** True when the signed-in user belongs to the Device Management allowlist. */
 export const selectCanAccessDeviceManagement = (state: AuthState): boolean =>

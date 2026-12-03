@@ -21,6 +21,7 @@ import Chip from '@mui/material/Chip';
 import { ResponsiveTable, MobileFilterBar } from '../../components/responsive';
 import type { Column } from '../../components/responsive';
 import { useIsMobile } from '../../hooks/useResponsive';
+import { ClearFiltersButton } from '../../components/common/ClearFiltersButton';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useGoBack } from '@/hooks/useGoBack';
@@ -150,6 +151,8 @@ export default function RepairTicketsPage() {
   ];
 
   const activeFilterCount = statusFilter ? 1 : 0;
+  const filtersActive = !!search || !!statusFilter;
+  const clearFilters = () => { setFilters({ search: '', status: '', page: '0' }); };
   const rows = data?.items ?? [];
 
   return (
@@ -185,9 +188,10 @@ export default function RepairTicketsPage() {
                   <MenuItem value="">All Statuses</MenuItem>
                   {STATUSES.map((s) => <MenuItem key={s} value={s}>{s.replace(/_/g, ' ')}</MenuItem>)}
                 </Select>
-                <Button size="small" variant="text" onClick={() => { setFilters({ status: '', page: '0' }); }}>
-                  Clear Filters
-                </Button>
+                <ClearFiltersButton
+                  active={filtersActive}
+                  onClear={() => { clearFilters(); setFilterDrawerOpen(false); }}
+                />
               </Box>
             </Paper>
           )}
@@ -210,6 +214,7 @@ export default function RepairTicketsPage() {
               {STATUSES.map((s) => <MenuItem key={s} value={s}>{s.replace(/_/g, ' ')}</MenuItem>)}
             </Select>
           </FormControl>
+          <ClearFiltersButton active={filtersActive} onClear={clearFilters} />
         </Box>
       )}
 

@@ -181,6 +181,7 @@ const BulkDeleteDisposedPage = () => {
   const handleClearFilters = () => {
     setFilters({ officeLocationId: '' });
   };
+  const filtersActive = !!filters.officeLocationId;
 
   const formatDate = (dateStr: string | null | undefined): string => {
     if (!dateStr) return '\u2014';
@@ -371,11 +372,13 @@ const BulkDeleteDisposedPage = () => {
                     ))}
                   </PlainSelect>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <button onClick={handleClearFilters} className="btn btn-secondary btn-sm">
-                    Clear Filters
-                  </button>
-                </div>
+                {filtersActive && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    <button onClick={handleClearFilters} className="btn btn-secondary btn-sm">
+                      Clear Filters
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           ) : (
@@ -425,11 +428,13 @@ const BulkDeleteDisposedPage = () => {
                     ))}
                   </PlainSelect>
                 </div>
-                <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'flex-end' }}>
-                  <button onClick={handleClearFilters} className="btn btn-secondary btn-sm">
-                    Clear Filters
-                  </button>
-                </div>
+                {filtersActive && (
+                  <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'flex-end' }}>
+                    <button onClick={handleClearFilters} className="btn btn-secondary btn-sm">
+                      Clear Filters
+                    </button>
+                  </div>
+                )}
               </div>
             </>
           )}

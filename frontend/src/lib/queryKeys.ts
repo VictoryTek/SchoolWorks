@@ -16,6 +16,9 @@
  * ['users', 'permissions', '123']
  */
 
+import type { ReportsParams } from '../types/reports.types';
+import type { FuelReportParams } from '../types/fuelReport.types';
+
 export const queryKeys = {
   // User queries
   users: {
@@ -145,7 +148,40 @@ export const queryKeys = {
     list: (params?: Record<string, unknown>) => [...queryKeys.workOrders.lists(), params] as const,
     details: () => [...queryKeys.workOrders.all, 'detail'] as const,
     detail: (id: string) => [...queryKeys.workOrders.details(), id] as const,
+    byNumber: (number: string) => [...queryKeys.workOrders.all, 'by-number', number] as const,
+    groups: () => [...queryKeys.workOrders.all, 'groups'] as const,
+    groupList: (includeClosed = false) => [...queryKeys.workOrders.groups(), 'list', { includeClosed }] as const,
+    group: (id: string) => [...queryKeys.workOrders.groups(), 'detail', id] as const,
     stats: (params?: Record<string, unknown>) => [...queryKeys.workOrders.all, 'stats', params] as const,
+  },
+
+  // Personal To-Do list (dashboard card)
+  todos: {
+    all: ['todos'] as const,
+    lists: () => [...queryKeys.todos.all, 'list'] as const,
+    list: (view: 'open' | 'snoozed' | 'done') => [...queryKeys.todos.lists(), view] as const,
+    summary: () => [...queryKeys.todos.all, 'summary'] as const,
+  },
+
+  // Reports page (one query per tab, keyed by the filters)
+  reports: {
+    all: ['reports'] as const,
+    overview: (params: ReportsParams) => [...queryKeys.reports.all, 'overview', params] as const,
+    workOrders: (params: ReportsParams) => [...queryKeys.reports.all, 'work-orders', params] as const,
+    deviceIncidents: (params: ReportsParams) => [...queryKeys.reports.all, 'device-incidents', params] as const,
+  },
+
+  // Fuel Reports page (one response for all its tabs, keyed by the period)
+  fuelReport: {
+    all: ['fuelReport'] as const,
+    report: (params: FuelReportParams) => [...queryKeys.fuelReport.all, params] as const,
+  },
+
+  // Dashboard (card numbers + saved layout)
+  dashboard: {
+    all: ['dashboard'] as const,
+    summary: () => [...queryKeys.dashboard.all, 'summary'] as const,
+    layout: () => [...queryKeys.dashboard.all, 'layout'] as const,
   },
 
   // Work Order Input Request queries

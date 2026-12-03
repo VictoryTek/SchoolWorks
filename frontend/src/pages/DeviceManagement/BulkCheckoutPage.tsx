@@ -175,12 +175,16 @@ export default function BulkCheckoutPage() {
           name: equipment.name,
           success: true,
           assignedTo: selectedUser.label,
+          chargerSerial: assignment.chargerAssignment?.charger.serialNumber,
         },
         ...prev,
       ]);
       setScanError(null);
 
-      if (chargerAssignmentEnabled) {
+      // A charger the person already holds carries over onto this checkout
+      // automatically — scanning another one would be a replacement, which needs
+      // a Broken/Lost reason (done from Active Checkouts), so don't ask for a scan.
+      if (chargerAssignmentEnabled && !assignment.chargerAssignment) {
         setChargerScanTarget({
           deviceAssignmentId: assignment.id,
           equipmentId: equipment.id,

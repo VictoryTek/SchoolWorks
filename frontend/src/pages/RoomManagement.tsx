@@ -19,6 +19,7 @@ import RoomFormModal from '../components/RoomFormModal';
 import { PaginationControls } from '../components/PaginationControls';
 import { usePaginatedRooms } from '../hooks/queries/useRooms';
 import { useIsMobile } from '../hooks/useResponsive';
+import { ClearFiltersButton } from '../components/common/ClearFiltersButton';
 import { useAutoFocusSearch } from '../hooks/useAutoFocusSearch';
 import { ResponsiveTable, MobileFilterBar, Column } from '../components/responsive';
 
@@ -286,6 +287,10 @@ export const RoomManagement = () => {
 
   const activeFilterCount =
     (filters.locationId ? 1 : 0) + (filters.type ? 1 : 0) + (!filters.isActive ? 1 : 0);
+  const filtersActive = activeFilterCount > 0 || !!filters.search;
+  const clearFilters = () => {
+    handleFilterChange({ locationId: '', type: '', search: '', isActive: true });
+  };
 
   return (
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
@@ -407,6 +412,10 @@ export const RoomManagement = () => {
                     <MenuItem value="false">Inactive Only</MenuItem>
                   </Select>
                 </FormControl>
+                <ClearFiltersButton
+                  active={filtersActive}
+                  onClear={() => { clearFilters(); setFilterDrawerOpen(false); }}
+                />
               </Box>
             </Paper>
           )}
@@ -471,6 +480,7 @@ export const RoomManagement = () => {
             onChange={(e) => handleFilterChange({ ...filters, search: e.target.value })}
             sx={{ minWidth: 200 }}
           />
+          <ClearFiltersButton active={filtersActive} onClear={clearFilters} />
         </Paper>
       )}
 

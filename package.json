@@ -1,6 +1,6 @@
 {
   "name": "mgspe",
-  "version": "1.9.11",
+  "version": "2.0.0",
   "private": true,
   "workspaces": [
     "backend",

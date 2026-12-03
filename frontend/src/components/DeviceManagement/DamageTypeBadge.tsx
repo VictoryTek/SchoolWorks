@@ -5,6 +5,7 @@ const damageTypeConfig: Record<DamageType, { label: string; color: 'error' | 'in
   broken_screen:    { label: 'Broken Screen',    color: 'error' },
   liquid_damage:    { label: 'Liquid Damage',    color: 'info' },
   physical_damage:  { label: 'Physical Damage',  color: 'warning' },
+  broken_hinge:     { label: 'Broken Hinge',     color: 'warning' },
   missing_keys:     { label: 'Missing Keys',     color: 'default' },
   missing_charger:  { label: 'Missing Charger',  color: 'default' },
   missing_device:   { label: 'Missing Device',   color: 'default' },

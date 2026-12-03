@@ -291,7 +291,7 @@ export default function TransportationDashboardPage() {
         </Grid>
         <Grid size={{ xs: 6, sm: 4, md: 2 }}>
           <StatCard
-            label="Gallons This Month"
+            label="Gas Gallons This Month"
             value={(stats?.gallonsThisMonth ?? 0).toFixed(1)}
           />
         </Grid>
@@ -352,9 +352,11 @@ export default function TransportationDashboardPage() {
               Driver&apos;s Licenses
             </Button>
           )}
-          <Button variant="outlined" onClick={() => navigate('/transportation/reports')}>
-            Reports
-          </Button>
+          {permLevel >= 2 && (
+            <Button variant="outlined" onClick={() => navigate('/transportation/reports')}>
+              Fuel Reports
+            </Button>
+          )}
           {permLevel >= 3 && (
             <Button variant="outlined" onClick={() => navigate('/transportation/settings')}>
               Settings

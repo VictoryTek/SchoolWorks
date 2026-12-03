@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Schoolworks 2.0 — Fuel dashboard ideas</title>
+<style>
+:root{font-family:Inter,"Segoe UI",Arial,sans-serif;color:#18243a;background:#eef1f6;font-synthesis:none}
+*{box-sizing:border-box}
+body{margin:0;padding:36px;max-width:1280px;margin-inline:auto}
+button{font:inherit;cursor:pointer}
+button:focus-visible,summary:focus-visible{outline:3px solid #9b7cff;outline-offset:3px}
+h1,h2,h3,p{margin:0}
+h1{font-size:30px;letter-spacing:-1px}
+h2{font-size:25px;letter-spacing:-.7px}
+h3{font-size:14px}
+.eyebrow{font-size:11px;font-weight:750;letter-spacing:2px;color:#6c55b6;text-transform:uppercase}
+.intro{display:flex;align-items:center;justify-content:space-between;gap:24px;margin:10px 0 24px}
+.intro p{font-size:14px;color:#607089;margin-top:8px;max-width:640px;line-height:1.6}
+.switch{display:flex;gap:3px;padding:4px;border:1px solid #dbe1ec;background:#fff;border-radius:9px;flex-shrink:0}
+.switch button{border:0;border-radius:6px;background:transparent;padding:9px 14px;color:#65718a;font-size:12px}
+.switch .selected{background:#26334c;color:#fff}
+.window{border:1px solid #d7deea;border-radius:13px;overflow:hidden;background:#fff;box-shadow:0 10px 35px #25324c08}
+.appbar{height:44px;padding:0 21px;display:flex;align-items:center;justify-content:space-between;background:#1e2b43;color:#dce4f2;font-size:11px}
+.brand{font-weight:750}
+.brand b{display:inline-grid;place-items:center;background:#8b72dc;color:#fff;width:22px;height:22px;border-radius:6px;margin-right:8px;font-size:12px}
+.avatar{background:#43516a;padding:5px;border-radius:50%;font-size:9px}
+.new-content{padding:24px;background:#f8f9fc}
+.page-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.page-heading .eyebrow{font-size:9px;margin-bottom:7px;letter-spacing:1.4px}
+.subtitle{font-size:12px;color:#7e8796;margin-top:6px}
+.actions{display:flex;gap:8px}
+.button{padding:9px 12px;border:1px solid #dce1ea;border-radius:7px;background:#fff;color:#39465e;font-size:11px;font-weight:650;white-space:nowrap}
+.button.primary{background:#6d50b8;border-color:#6d50b8;color:#fff}
+.tabs{display:flex;gap:23px;border-bottom:1px solid #e1e5ed;margin-top:22px}
+.tabs button{padding:0 0 12px;border:0;background:none;color:#788299;font-size:12px;font-weight:600;border-bottom:2px solid transparent}
+.tabs button[aria-selected=true]{color:#6748ad;border-color:#7656bf}
+.filters{display:flex;gap:8px;margin:16px 0;flex-wrap:wrap;align-items:center}
+.filter{padding:8px 10px;background:#fff;border:1px solid #dce2ec;border-radius:6px;font-size:11px;color:#44516b}
+.filter b{color:#24334d}
+.scope{font-size:10px;color:#8490a4;margin-left:auto}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.kpi{background:#fff;border:1px solid #e2e6ef;border-radius:9px;padding:14px 13px}
+.kpi .label{font-size:11px;color:#69768d;display:block;font-weight:600}
+.kpi strong{font-size:28px;letter-spacing:-1px;display:block;margin:7px 0}
+.kpi strong small{font-size:15px;font-weight:600;letter-spacing:0}
+.context{font-size:10.5px;color:#8390a4;display:block;line-height:1.6}
+.up-bad{color:#ad7124!important}
+.good{color:#23836d!important}
+.panel{border:1px solid #e2e6ef;background:#fff;border-radius:9px;padding:17px;margin-top:12px}
+.panel-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.panel-heading h3{font-size:13px}
+.panel p.help{font-size:11px;color:#8691a4;margin-top:5px;line-height:1.5}
+.grid2{display:grid;grid-template-columns:1.15fr 1fr;gap:12px}
+.grid2 .panel{margin-top:12px}
+.legend{display:flex;gap:14px;font-size:11px;color:#6f7c93;margin:12px 0 0;flex-wrap:wrap}
+.dot{display:inline-block;width:8px;height:8px;background:#8970c6;border-radius:50%;margin-right:5px}
+.dot.grey{background:#b6bfce}
+.trend{width:100%;height:auto;display:block;margin-top:6px}
+.insight{padding:9px 11px;background:#edf7f4;border-radius:5px;color:#287c67;font-size:11px;margin-top:8px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #f0f2f6;padding:11px 0;font-size:12px;color:#44516b}
+.row:last-child{border:0;padding-bottom:2px}
+.row span small{display:block;color:#8490a4;font-size:10.5px;margin-top:2px}
+.row button{border:0;background:#fff3df;color:#95631e;padding:5px 9px;border-radius:4px;font-size:10.5px;font-weight:650;white-space:nowrap}
+.row button.red{background:#fde8e6;color:#a93226}
+.mini{display:grid;grid-template-columns:130px 1fr 78px;gap:10px;align-items:center;font-size:11.5px;margin-top:14px;color:#6b788d}
+.track{height:9px;border-radius:5px;background:#eceef5;position:relative}
+.fill{height:100%;border-radius:5px;background:#32a58e}
+.fill.amber{background:#d6a257}
+.fill.purple{background:#9681ca}
+.tick{position:absolute;top:-3px;bottom:-3px;width:2px;background:#44516b;border-radius:1px}
+.tick.proj{background:#6748ad}
+.tick-label{display:flex;justify-content:space-between;font-size:10px;color:#8490a4;margin-top:6px}
+table{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:10px;text-align:left}
+th{font-size:9.5px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#8792a5;padding:8px 6px;background:#f8f9fc;white-space:nowrap}
+td{padding:11px 6px;border-bottom:1px solid #eff1f6;color:#536078}
+th:not(:first-child),td:not(:first-child){text-align:right}
+td:first-child{font-weight:600;color:#33415b}
+td small{display:block;font-weight:400;color:#8490a4;font-size:10px}
+.table-wrap{overflow:auto}
+.pill{background:#fff3df;color:#a4752c;border-radius:4px;padding:3px 6px;font-size:10px;white-space:nowrap}
+.pill.red{background:#fde8e6;color:#a93226}
+.pill.green{background:#e3f4ef;color:#23836d}
+.tag{padding:5px 9px;border-radius:5px;font-size:10px;letter-spacing:1px;background:#e1e6ef;white-space:nowrap}
+.tag.new{background:#e6defb;color:#6245aa}
+.badge{display:inline-block;padding:3px 7px;border-radius:4px;font-size:10px;font-weight:650;white-space:nowrap}
+.b-have{background:#e3f4ef;color:#23836d}
+.b-derived{background:#e8eefc;color:#3a5db0}
+.b-new{background:#fff3df;color:#95631e}
+details{margin-top:10px;font-size:11px;color:#6d7990}
+summary{cursor:pointer;color:#7856b9;font-weight:650;font-size:10.5px}
+details p{margin-top:6px;line-height:1.6}
+.tanks{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.tank{background:#fff;border:1px solid #e2e6ef;border-radius:9px;padding:15px}
+.tank h3{font-size:13px;margin-bottom:3px}
+.tank .meta{font-size:11px;color:#8490a4}
+.tank .big{font-size:26px;font-weight:700;letter-spacing:-1px;margin:12px 0 2px}
+.tank .big small{font-size:12px;font-weight:600;color:#8490a4;letter-spacing:0}
+.tank dl{display:grid;grid-template-columns:1fr auto;gap:5px 10px;margin:12px 0 0;font-size:11px;color:#6b788d}
+.tank dd{margin:0;text-align:right;font-weight:650;color:#33415b}
+.caption{font-size:12px;line-height:1.7;margin-top:13px;color:#69758a}
+.caption strong{color:#35435a}
+.footer{margin-top:25px;font-size:12px;color:#67758c;line-height:1.7}
+.footer strong{color:#3a4963}
+.sample-note{margin-top:14px;font-size:10px;color:#8c97aa;text-align:center}
+.old{padding:25px}
+.old h2{font-weight:600}
+.old .kp{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:18px 0}
+.old .kp div{border:1px solid #dddfe4;border-radius:4px;padding:11px 9px}
+.old .kp small{font-size:10px;display:block;color:#596374}
+.old .kp strong{font-size:21px;display:block;margin-top:4px}
+.old .kp4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:18px 0}
+.old .kp4 div{border:1px solid #dddfe4;border-radius:4px;padding:11px 9px}
+.old .kp4 small{font-size:10px;display:block;color:#596374}
+.old .kp4 strong{font-size:19px;display:block;margin-top:4px}
+.fake{border:1px solid #cfd5de;border-radius:4px;padding:10px;font-size:11px;color:#6e7685;display:inline-block;min-width:170px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+.issues{margin:12px 0 0;padding-left:18px;font-size:12px;color:#5b6981;line-height:1.7}
+.col-label{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:12px;font-weight:650;color:#5b6981}
+[hidden]{display:none!important}
+@media(max-width:1100px){.cols{grid-template-columns:1fr}.old .kp{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:850px){body{padding:18px}.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.tanks{grid-template-columns:1fr}.intro{display:block}.switch{margin-top:16px;width:fit-content}.mini{grid-template-columns:100px 1fr 70px}}
+</style>
+</head>
+<body data-view="proposed">
+<div class="eyebrow">Schoolworks 2.0 / Design study</div>
+<header class="intro">
+  <div>
+    <h1>Fuel: from monthly totals to a supply and spend picture.</h1>
+    <p>Today the district sees gallons and cost for one typed-in month. These concepts add comparison, pace against the gas limit, tank supply, and efficiency, using data the app already stores unless a card says otherwise. All figures are illustrative.</p>
+  </div>
+  <div class="switch" role="group" aria-label="View">
+    <button data-view="proposed" class="selected" aria-pressed="true">Proposed</button>
+    <button data-view="current" aria-pressed="false">Current</button>
+    <button data-view="ideas" aria-pressed="false">Idea menu</button>
+  </div>
+</header>
+
+<!-- ============ PROPOSED ============ -->
+<section data-pane="proposed" aria-label="Proposed fuel dashboard">
+<div class="window">
+  <div class="appbar"><span class="brand"><b>S</b> Schoolworks</span><span>Transportation &nbsp; <span class="avatar">JD</span></span></div>
+  <div class="new-content">
+    <div class="page-heading">
+      <div><div class="eyebrow">Transportation</div><h2>Fuel</h2><p class="subtitle">Usage, spend and supply in one place. Replaces typing a month into Reports.</p></div>
+      <div class="actions"><button class="button">Export CSV</button><button class="button">Email report</button></div>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Fuel sections">
+      <button role="tab" id="t-over" aria-controls="p-over" aria-selected="true" data-tab="p-over">Overview</button>
+      <button role="tab" id="t-tank" aria-controls="p-tank" aria-selected="false" tabindex="-1" data-tab="p-tank">Tanks &amp; supply</button>
+      <button role="tab" id="t-unit" aria-controls="p-unit" aria-selected="false" tabindex="-1" data-tab="p-unit">Units &amp; drivers</button>
+    </div>
+    <div class="filters">
+      <div class="filter">Period &nbsp; <b>November 2026 (to date)</b> ▾</div>
+      <div class="filter">Compare &nbsp; <b>Same days in October</b> ▾</div>
+      <div class="filter">Fuel &nbsp; <b>All types</b> ▾</div>
+      <div class="filter">Station &nbsp; <b>All stations</b> ▾</div>
+      <span class="scope">Sample snapshot · Nov 28 · trip fill-ups excluded</span>
+    </div>
+
+    <!-- OVERVIEW -->
+    <div role="tabpanel" id="p-over" aria-labelledby="t-over">
+      <div class="kpis">
+        <div class="kpi"><span class="label">Gallons used</span><strong>8,560</strong><span class="context up-bad">↑ 6.9% vs October (8,010)</span><span class="context">Diesel 6,840 · Gasoline 1,720</span></div>
+        <div class="kpi"><span class="label">Fuel spend</span><strong>$30,010</strong><span class="context up-bad">↑ 2.9% vs October</span><span class="context">$3.51 per gallon · cost on 409 of 412 entries</span></div>
+        <div class="kpi"><span class="label">Gas limit used</span><strong>72<small>%</small></strong><span class="context good">On pace for 77% by month end</span><span class="context">1,720 of 2,400 gal</span></div>
+        <div class="kpi"><span class="label">Diesel efficiency (est.)</span><strong>7.1<small> mpg</small></strong><span class="context good">↑ 0.2 vs October</span><span class="context">41 buses with 2+ fill-ups</span></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-heading"><h3>Are we using more fuel?</h3><span class="tag new">NEW: TREND</span></div>
+        <p class="help">Gallons used per week, this month against last month</p>
+        <div class="legend"><span><i class="dot"></i>November · 8,560 gal</span><span><i class="dot grey"></i>October, same weeks · 8,010 gal</span></div>
+        <svg class="trend" viewBox="0 0 540 160" role="img" aria-label="Weekly gallons. November: 2,300; 2,420; 2,200; 1,640. October: 1,960; 2,050; 2,020; 1,980.">
+          <g stroke="#edf0f5"><path d="M45 20H525M45 55H525M45 90H525M45 125H525"/></g>
+          <g fill="#95a0b1" font-size="10" font-family="Segoe UI,Arial"><text x="6" y="24">2,500</text><text x="6" y="59">2,200</text><text x="6" y="94">1,800</text><text x="6" y="129">1,500</text>
+            <text x="68" y="150">Nov 1–7</text><text x="200" y="150">Nov 8–14</text><text x="335" y="150">Nov 15–21</text><text x="470" y="150">Nov 22–28</text></g>
+          <path d="M90 76.7L225 67.3L360 70.4L495 74.6" fill="none" stroke="#b6bfce" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M90 41L225 28.4L360 51.5L495 110.3" fill="none" stroke="#8970c6" stroke-width="3" stroke-linejoin="round"/>
+          <g fill="#b6bfce"><circle cx="90" cy="76.7" r="4"/><circle cx="225" cy="67.3" r="4"/><circle cx="360" cy="70.4" r="4"/><circle cx="495" cy="74.6" r="4"/></g>
+          <g fill="#8970c6"><circle cx="90" cy="41" r="4"/><circle cx="225" cy="28.4" r="4"/><circle cx="360" cy="51.5" r="4"/><circle cx="495" cy="110.3" r="4"/></g>
+        </svg>
+        <div class="insight">Nov 22–28 used 1,640 gal, 560 fewer than the week before (Thanksgiving break). The other three weeks ran 180–370 gal above October.</div>
+      </div>
+
+      <div class="grid2">
+        <div class="panel">
+          <div class="panel-heading"><h3>Needs attention</h3><span class="pill">Now</span></div>
+          <div class="row"><span>East Annex diesel at 18%<small>Below its 30% alert · about 14 days left</small></span><button class="red">View tank</button></div>
+          <div class="row"><span>Central Garage diesel at 26%<small>Below its 30% alert · about 13 days left (Dec 11)</small></span><button class="red">View tank</button></div>
+          <div class="row"><span>Bus B-47 averaging 4.1 mpg<small>42% under similar buses · check for a leak or a bad entry</small></span><button>Review</button></div>
+          <div class="row"><span>2 entries where the odometer went down<small>Lower mileage than the previous fill-up</small></span><button>Fix</button></div>
+          <div class="row"><span>3 entries with no cost<small>Spend is understated by roughly $1,200</small></span><button>Fix</button></div>
+        </div>
+        <div class="panel">
+          <div class="panel-heading"><h3>Gas limit pace</h3><span class="tag new">NEW: PACE</span></div>
+          <p class="help">Month-to-date gasoline against the limit set in Settings</p>
+          <div class="track" style="margin-top:20px"><div class="fill purple" style="width:71.7%"></div><span class="tick" style="left:76.8%" title="Projected"></span></div>
+          <div class="tick-label"><span>0</span><span>Pace: 1,840 gal (77%)</span><span>Limit 2,400</span></div>
+          <p class="insight" style="margin-top:14px">At the current rate gasoline ends the month about 560 gal under the limit.</p>
+          <details><summary>How is this calculated?</summary><p>Gallons so far ÷ days elapsed × days in the month. Uses the existing gas limit in Transportation Settings; no limit set means the gauge is hidden.</p></details>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-heading"><h3>Tank levels</h3><button class="button" data-goto="p-tank">Open Tanks &amp; supply ↗</button></div>
+        <p class="help">Today these only appear on the Fuel Stations page. The tick marks each tank's alert level.</p>
+        <div class="mini"><span>Central Garage diesel</span><div class="track"><div class="fill amber" style="width:26%"></div><span class="tick" style="left:30%"></span></div><b>13 days</b></div>
+        <div class="mini"><span>East Annex diesel</span><div class="track"><div class="fill amber" style="width:18%"></div><span class="tick" style="left:30%"></span></div><b>14 days</b></div>
+        <div class="mini"><span>Central Garage gas</span><div class="track"><div class="fill" style="width:59%"></div><span class="tick" style="left:30%"></span></div><b>38 days</b></div>
+      </div>
+    </div>
+
+    <!-- TANKS -->
+    <div role="tabpanel" id="p-tank" aria-labelledby="t-tank" hidden>
+      <div class="tanks" style="margin-top:4px">
+        <div class="tank">
+          <h3>Central Garage · Diesel</h3><div class="meta">10,000 gal tank · alert at 30%</div>
+          <div class="big">2,600 <small>gal · 26%</small></div>
+          <div class="track" style="margin-top:8px"><div class="fill amber" style="width:26%"></div><span class="tick" style="left:30%"></span></div>
+          <dl><dt>Use per day (30-day avg)</dt><dd>205 gal</dd><dt>Runs out around</dt><dd>Dec 11</dd><dt>Last delivery</dt><dd>Nov 12 · 5,000 gal</dd><dt>Price paid</dt><dd>$3.58 / gal</dd></dl>
+        </div>
+        <div class="tank">
+          <h3>East Annex · Diesel</h3><div class="meta">3,000 gal tank · alert at 30%</div>
+          <div class="big">540 <small>gal · 18%</small></div>
+          <div class="track" style="margin-top:8px"><div class="fill amber" style="width:18%"></div><span class="tick" style="left:30%"></span></div>
+          <dl><dt>Use per day (30-day avg)</dt><dd>40 gal</dd><dt>Runs out around</dt><dd>Dec 12</dd><dt>Last delivery</dt><dd>Nov 4 · 2,000 gal</dd><dt>Price paid</dt><dd>$3.61 / gal</dd></dl>
+        </div>
+        <div class="tank">
+          <h3>Central Garage · Gasoline</h3><div class="meta">4,000 gal tank · alert at 30%</div>
+          <div class="big">2,360 <small>gal · 59%</small></div>
+          <div class="track" style="margin-top:8px"><div class="fill" style="width:59%"></div><span class="tick" style="left:30%"></span></div>
+          <dl><dt>Use per day (30-day avg)</dt><dd>61 gal</dd><dt>Runs out around</dt><dd>Jan 5</dd><dt>Last delivery</dt><dd>Nov 18 · 2,500 gal</dd><dt>Price paid</dt><dd>$3.05 / gal</dd></dl>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-heading"><h3>Deliveries this month</h3><span class="tag">EXISTING DATA</span></div>
+        <div class="table-wrap"><table><thead><tr><th>Date</th><th>Tank</th><th>Gallons</th><th>$ / gal</th><th>Total</th></tr></thead><tbody>
+          <tr><td>Nov 18</td><td>Central gas</td><td>2,500</td><td>$3.05</td><td>$7,625</td></tr>
+          <tr><td>Nov 12</td><td>Central diesel</td><td>5,000</td><td>$3.58</td><td>$17,900</td></tr>
+          <tr><td>Nov 4</td><td>East Annex diesel</td><td>2,000</td><td>$3.61</td><td>$7,220</td></tr>
+        </tbody></table></div>
+        <div class="insight" style="background:#f3effb;color:#5b3fa0;margin-top:10px">Diesel prices paid moved from $3.61 to $3.58 per gallon during the month. A price-per-gallon trend would show whether a contract rate is holding.</div>
+      </div>
+      <div class="panel">
+        <div class="panel-heading"><h3>Does the tank match the books?</h3><span class="tag new">NEEDS NEW DATA</span></div>
+        <p class="help">Tank levels today are calculated (starting fill + deliveries − fill-ups), so a leak or an unlogged fill-up never shows. This idea adds an occasional physical reading and compares.</p>
+        <div class="table-wrap"><table><thead><tr><th>Tank</th><th>Expected</th><th>Measured (Nov 25)</th><th>Difference</th></tr></thead><tbody>
+          <tr><td>Central diesel</td><td>2,810</td><td>2,740</td><td><span class="pill">−70 gal (2.5%)</span></td></tr>
+          <tr><td>East Annex diesel</td><td>610</td><td>600</td><td>−10 gal</td></tr>
+          <tr><td>Central gasoline</td><td>2,410</td><td>2,415</td><td>+5 gal</td></tr>
+        </tbody></table></div>
+        <details><summary>What would this need?</summary><p>A small "Record tank reading" form (date, tank, gallons, who measured) and one new table. The expected figure is already computed.</p></details>
+      </div>
+    </div>
+
+    <!-- UNITS -->
+    <div role="tabpanel" id="p-unit" aria-labelledby="t-unit" hidden>
+      <div class="panel" style="margin-top:4px">
+        <div class="panel-heading"><h3>Fuel by unit</h3><button class="button">Export CSV</button></div>
+        <p class="help">Estimated miles per gallon uses the odometer at each fill-up. It is most reliable for units that are fueled to full every time.</p>
+        <div class="table-wrap"><table><thead><tr><th>Unit</th><th>Gallons</th><th>Cost</th><th>Est. mpg</th><th>vs Oct</th></tr></thead><tbody>
+          <tr><td>B-12<small>Regular bus · Diesel</small></td><td>412</td><td>$1,491</td><td>7.3</td><td class="good">↑ 4%</td></tr>
+          <tr><td>B-07<small>Special ed bus · Diesel</small></td><td>388</td><td>$1,405</td><td>6.4</td><td>↓ 2%</td></tr>
+          <tr><td>B-31<small>Regular bus · Diesel</small></td><td>371</td><td>$1,343</td><td>7.2</td><td>↑ 1%</td></tr>
+          <tr><td>B-47<small>Regular bus · Diesel</small></td><td>366</td><td>$1,325</td><td><span class="pill red">4.1 · low</span></td><td class="up-bad">↑ 38%</td></tr>
+          <tr><td>T-03<small>Pickup · Gasoline</small></td><td>142</td><td>$433</td><td>15.8</td><td>↓ 6%</td></tr>
+        </tbody></table></div>
+        <details><summary>How is "low" decided?</summary><p>A unit is flagged when its mpg is more than 25% below the median of its own type (regular buses with regular buses), and it has at least three fill-ups in the period.</p></details>
+      </div>
+      <div class="panel">
+        <div class="panel-heading"><h3>Fuel by driver</h3><span class="tag">EXISTING DATA</span></div>
+        <div class="mini"><span>Maria Lopez</span><div class="track"><div class="fill purple" style="width:100%"></div></div><b>612 gal</b></div>
+        <div class="mini"><span>Dale Whitaker</span><div class="track"><div class="fill purple" style="width:88%"></div></div><b>540 gal</b></div>
+        <div class="mini"><span>Ana Pruitt</span><div class="track"><div class="fill purple" style="width:81%"></div></div><b>498 gal</b></div>
+        <div class="mini"><span>Chris Hale</span><div class="track"><div class="fill purple" style="width:74%"></div></div><b>455 gal</b></div>
+        <div class="mini"><span>Sam Okafor</span><div class="track"><div class="fill purple" style="width:67%"></div></div><b>411 gal</b></div>
+      </div>
+    </div>
+
+    <div class="sample-note">Illustrative data · Not connected to district records</div>
+  </div>
+</div>
+<p class="caption"><strong>Summary → explanation → action.</strong> Every number says what it is compared with, flagged items say what to do, and tank supply sits next to usage instead of on a separate page.</p>
+</section>
+
+<!-- ============ CURRENT ============ -->
+<section data-pane="current" aria-label="Current screens" hidden>
+<div class="cols">
+  <div>
+    <div class="col-label"><span>Today · Transportation dashboard</span><span class="tag">CURRENT</span></div>
+    <div class="window"><div class="appbar"><span class="brand"><b>S</b> Schoolworks</span><span>Transportation</span></div>
+      <div class="old"><h2>Transportation Dashboard</h2>
+        <div class="kp"><div><small>Active Units</small><strong>64</strong></div><div><small>Assigned Drivers</small><strong>58</strong></div><div><small>Entries This Month</small><strong>412</strong></div><div><small>Gallons This Month</small><strong>1,720.0</strong></div><div><small>Expiring DOT</small><strong>3</strong></div><div><small>Expired DOT</small><strong>0</strong></div></div>
+        <p class="subtitle">Quick actions, then a DOT physicals table. No chart, no comparison, no tank levels.</p>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="col-label"><span>Today · Transportation reports</span><span class="tag">CURRENT</span></div>
+    <div class="window"><div class="appbar"><span class="brand"><b>S</b> Schoolworks</span><span>Transportation</span></div>
+      <div class="old"><h2>Transportation Reports</h2>
+        <p style="margin:16px 0"><span class="fake">Reporting Month &nbsp; 2026-11</span> &nbsp; <span class="button primary" style="display:inline-block;padding:11px 14px">Generate Report</span></p>
+        <div class="kp4"><div><small>Total Entries</small><strong>412</strong></div><div><small>Total Gallons</small><strong>8560.000</strong></div><div><small>Total Cost</small><strong>$30010.00</strong></div><div><small>Top Gas User</small><strong style="font-size:14px">D. Hale (402 gal)</strong></div></div>
+        <p class="subtitle">Then two plain tables: by unit and by driver.</p>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="caption"><strong>What I found in the code.</strong></p>
+<ul class="issues">
+  <li>The dashboard's "Gallons This Month" counts <b>gasoline only</b>, but the card does not say so. A reader sees 1,720 and the report says 8,560.</li>
+  <li>The report's "Total Gallons" adds diesel, gasoline and every other fuel together, while the limit and "Top Gas User" are gasoline only.</li>
+  <li>The month is a typed <b>YYYY-MM</b> text box and a Generate button. No comparison, no trend, no chart.</li>
+  <li>Tank levels exist, but only on the Fuel Stations page, away from usage.</li>
+  <li>The odometer at each fill-up is stored but never used, so there is no efficiency figure.</li>
+  <li>Cost shows as a dash when missing, with no hint that totals may be incomplete.</li>
+</ul>
+</section>
+
+<!-- ============ IDEA MENU ============ -->
+<section data-pane="ideas" aria-label="Idea menu" hidden>
+<div class="panel" style="margin-top:0">
+  <div class="panel-heading"><h3>Pick any combination</h3>
+    <span class="context"><span class="badge b-have">Stored today</span> &nbsp; <span class="badge b-derived">Calculated from stored data</span> &nbsp; <span class="badge b-new">Needs new data</span></span></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Idea</th><th>What it shows</th><th>Data</th></tr></thead>
+    <tbody>
+      <tr><td>1 · Compare to last month</td><td>Every card says "↑ 6.9% vs October" for the same days, not a bare number</td><td><span class="badge b-have">Stored today</span></td></tr>
+      <tr><td>2 · Split by fuel type</td><td>Diesel and gasoline shown separately, so totals mean one thing</td><td><span class="badge b-have">Stored today</span></td></tr>
+      <tr><td>3 · Weekly trend</td><td>This month against last month, with a plain-language note</td><td><span class="badge b-have">Stored today</span></td></tr>
+      <tr><td>4 · Gas limit pace</td><td>Where gasoline will end the month against the limit in Settings</td><td><span class="badge b-have">Stored today</span></td></tr>
+      <tr><td>5 · Spend and price</td><td>Total spend, cost per gallon, and how complete the cost data is</td><td><span class="badge b-have">Stored today</span></td></tr>
+      <tr><td>6 · Tank levels with days left</td><td>Each tank's level, alert line and estimated run-out date</td><td><span class="badge b-derived">Calculated</span></td></tr>
+      <tr><td>7 · Efficiency (mpg) and outliers</td><td>Miles per gallon from odometer readings; flags a unit far below its peers</td><td><span class="badge b-derived">Calculated</span></td></tr>
+      <tr><td>8 · Needs-attention list</td><td>Low tanks, low-mpg units, bad entries, in one place</td><td><span class="badge b-derived">Calculated</span></td></tr>
+      <tr><td>9 · Data quality checks</td><td>Odometer going backwards, missing cost, units with no fill-up in 30+ days</td><td><span class="badge b-have">Stored today</span></td></tr>
+      <tr><td>10 · Period picker</td><td>Presets (This month, Last month, School year) and a custom range instead of typing YYYY-MM</td><td><span class="badge b-have">Stored today</span></td></tr>
+      <tr><td>11 · Trip fuel shown separately</td><td>Outside-station fill-ups are excluded today; show them as their own line</td><td><span class="badge b-have">Stored today</span></td></tr>
+      <tr><td>12 · Tank reading check</td><td>Compare the calculated level with a measured one to catch leaks or missing entries</td><td><span class="badge b-new">Needs new data</span></td></tr>
+      <tr><td>13 · Fuel budget</td><td>Spend against an annual or monthly budget</td><td><span class="badge b-new">Needs new data</span></td></tr>
+    </tbody></table></div>
+</div>
+<p class="caption"><strong>Suggested first release:</strong> ideas 1–11 as one page with three tabs. That includes the corrections to the current numbers (fuel types split, clear labels), and needs no database change. Ideas 12 and 13 would each need a small new table or field.</p>
+</section>
+
+<footer class="footer"><strong>Caveats.</strong> Efficiency is an estimate: it assumes fills are to full and odometers are right, and the dashboard would say so on screen. Days-left uses a 30-day average, so a cold snap or a break changes it. This concept does not connect to school records or change the application.</footer>
+
+<script>
+const panes = [...document.querySelectorAll('[data-pane]')];
+document.querySelectorAll('.switch button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.switch button').forEach(x => { const on = x === b; x.classList.toggle('selected', on); x.setAttribute('aria-pressed', String(on)); });
+  panes.forEach(p => p.hidden = p.dataset.pane !== b.dataset.view);
+}));
+const tabs = [...document.querySelectorAll('[data-tab]')];
+function activate(btn) {
+  tabs.forEach(b => { const on = b === btn; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; document.getElementById(b.dataset.tab).hidden = !on; });
+}
+tabs.forEach((btn, i) => {
+  btn.addEventListener('click', () => activate(btn));
+  btn.addEventListener('keydown', e => {
+    let n;
+    if (e.key === 'ArrowRight') n = (i + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') n = (i + tabs.length - 1) % tabs.length;
+    else if (e.key === 'Home') n = 0;
+    else if (e.key === 'End') n = tabs.length - 1;
+    else return;
+    e.preventDefault(); activate(tabs[n]); tabs[n].focus();
+  });
+});
+document.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => activate(tabs.find(t => t.dataset.tab === b.dataset.goto))));
+</script>
+</body>
+</html>

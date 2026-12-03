@@ -129,19 +129,20 @@ export function DashboardFieldTripCalendar() {
   };
 
   return (
-    <div className="card">
-      <div className="feature-icon reports"><CalendarIcon /></div>
-      <h3 style={{ fontSize: '1.125rem', fontWeight: 600, marginBottom: '0.5rem', color: 'var(--slate-900)' }}>
-        Field Trip Availability
-      </h3>
-      <p style={{ fontSize: '0.875rem', color: 'var(--slate-600)', marginBottom: '1.25rem', lineHeight: 1.5 }}>
-        Click a date to start a new field trip request.
-      </p>
+    <div className="card dashboard-calendar-card">
+      {/* Compact header like the other dashboard cards, so the calendar fits 1 column x 2 rows */}
+      <div className="dashboard-card-header dashboard-header-reserve">
+        <div className="feature-icon reports"><CalendarIcon /></div>
+        <div className="dashboard-card-heading">
+          <h3>Field Trip Availability</h3>
+          <p>Click a date to start a new field trip request.</p>
+        </div>
+      </div>
 
       {error && <Alert severity="error">Failed to load field trip availability.</Alert>}
 
       {!error && (
-        <Box sx={{ maxWidth: 360 }}>
+        <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           {/* Header: Month navigation */}
           <Box
             sx={{
@@ -171,7 +172,7 @@ export function DashboardFieldTripCalendar() {
           {!isLoading && (
             <>
               {/* Day-of-week header */}
-              <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', mb: 0.25 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', mb: 0.25 }}>
                 {DAY_LABELS.map((lbl) => (
                   <Box key={lbl} sx={{ textAlign: 'center' }}>
                     <Typography variant="caption" color="text.secondary" fontWeight="bold">
@@ -181,9 +182,10 @@ export function DashboardFieldTripCalendar() {
                 ))}
               </Box>
 
-              {/* Calendar rows */}
+              {/* Calendar rows share the card's remaining height */}
+              <Box sx={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateRows: `repeat(${matrix.length}, minmax(0, 1fr))` }}>
               {matrix.map((row, ri) => (
-                <Box key={ri} sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)' }}>
+                <Box key={ri} sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', alignItems: 'center' }}>
                   {row.map((date, ci) => {
                     if (!date) return <Box key={ci} sx={{ p: 0.5 }} />;
 
@@ -230,8 +232,8 @@ export function DashboardFieldTripCalendar() {
                               borderRadius: '50%',
                               bgcolor:      bgColor,
                               color:        textColor,
-                              width:        34,
-                              height:       34,
+                              width:        30,
+                              height:       30,
                               mx:           'auto',
                               display:      'flex',
                               flexDirection: 'column',
@@ -263,6 +265,7 @@ export function DashboardFieldTripCalendar() {
                   })}
                 </Box>
               ))}
+              </Box>
             </>
           )}
 

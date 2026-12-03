@@ -856,6 +856,7 @@ export class InventoryService {
       }
 
       if (chargerAssignmentIds.length > 0) {
+        await tx.chargerReplacement.deleteMany({ where: { chargerAssignmentId: { in: chargerAssignmentIds } } });
         await tx.chargerAssignment.deleteMany({ where: { id: { in: chargerAssignmentIds } } });
       }
 

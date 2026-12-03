@@ -9,7 +9,7 @@ import { getCookieConfig } from '../config/cookies';
 import { rotateCsrfToken, clearCsrfToken } from '../middleware/csrf';
 import { loggers } from '../lib/logger';
 import { redactEmail, redactEntraId } from '../utils/redact';
-import { derivePermLevelFromGroups, hasDeviceManagementAccess, hasDeviceManagementElevatedAccess, hasDashboardAccess, canSeeAllLocations, isPrincipalOrVP, isTechAssistant, canChangeTicketPriority, getDefaultWorkOrderDepartment, getPrimaryRoleLabel } from '../utils/groupAuth';
+import { derivePermLevelFromGroups, hasDeviceManagementAccess, hasDeviceManagementElevatedAccess, hasDashboardAccess, canSeeAllLocations, isPrincipalOrVP, isTechAssistant, hasTodoAccess, canChangeTicketPriority, getDefaultWorkOrderDepartment, getPrimaryRoleLabel } from '../utils/groupAuth';
 import { 
   GraphUser, 
   isGraphUser,
@@ -401,6 +401,7 @@ export const callback = async (
         canSeeAllLocations: canSeeAllLocations(groupIds),
         isPrincipalOrVP: isPrincipalOrVP(groupIds),
         isTechAssistant: isTechAssistant(groupIds),
+        canUseTodo: hasTodoAccess(roles, groupIds),
         roleLabel: getPrimaryRoleLabel(groupIds),
       },
     };
@@ -816,6 +817,7 @@ export const getMe = async (
       canSeeAllLocations: canSeeAllLocations(groupIds),
       isPrincipalOrVP: isPrincipalOrVP(groupIds),
       isTechAssistant: isTechAssistant(groupIds),
+      canUseTodo: hasTodoAccess(req.user.roles, groupIds),
       roleLabel: getPrimaryRoleLabel(groupIds),
     },
   });

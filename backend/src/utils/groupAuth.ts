@@ -12,7 +12,7 @@
 import { Response, NextFunction } from 'express';
 import { AuthRequest } from '../middleware/auth';
 
-type PermissionModuleType = 'TECHNOLOGY' | 'MAINTENANCE' | 'REQUISITIONS' | 'WORK_ORDERS' | 'FIELD_TRIPS' | 'TRANSPORTATION_REQUESTS' | 'CHECKOUT' | 'INVOICING' | 'TRANSPORTATION' | 'REPORTS';
+export type PermissionModuleType = 'TECHNOLOGY' | 'MAINTENANCE' | 'REQUISITIONS' | 'WORK_ORDERS' | 'FIELD_TRIPS' | 'TRANSPORTATION_REQUESTS' | 'CHECKOUT' | 'INVOICING' | 'TRANSPORTATION' | 'REPORTS';
 
 const DEVICE_MANAGEMENT_ALLOWLIST_ENV_VARS = [
   'ENTRA_ADMIN_GROUP_ID',
@@ -205,6 +205,35 @@ export function isTechAssistant(groupIds: string[]): boolean {
 }
 
 /**
+ * The personal To-Do list (dashboard card + "Add to To-Do" buttons). For now: the site
+ * admin (ADMIN role) and Tech Assistants only. Widening it later is a change to this one
+ * function — the /api/todos router, the auth responses (`canUseTodo`, which the UI reads)
+ * and nothing else decide who qualifies.
+ */
+export function hasTodoAccess(roles: string[] | undefined, groupIds: string[]): boolean {
+  return (roles ?? []).includes('ADMIN') || isTechAssistant(groupIds);
+}
+
+export function requireTodoAccess() {
+  return (req: AuthRequest, res: Response, next: NextFunction): void => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+
+    if (!hasTodoAccess(req.user.roles, req.user.groups ?? [])) {
+      res.status(403).json({
+        error: 'Forbidden',
+        message: 'The To-Do list is not available for this user',
+      });
+      return;
+    }
+
+    next();
+  };
+}
+
+/**
  * requireModule — replacement middleware for checkPermission.
  *
  * Derives the user's permission level for the given module from their Entra
@@ -274,6 +303,18 @@ export function isMaintenanceDirector(groups: string[]): boolean {
 export function isDirectorOfSchools(groups: string[]): boolean {
   const gid = process.env.ENTRA_DIRECTOR_OF_SCHOOLS_GROUP_ID;
   return Boolean(gid && groups.includes(gid));
+}
+
+export type MaintenanceRole = 'district_wide' | 'county_wide' | 'school_only' | 'director' | undefined;
+
+/** The work-order visibility role implied by a user's Entra groups (shared by the work order list and the dashboard). */
+export function getMaintenanceRole(groups: string[]): MaintenanceRole {
+  // Director of Schools sees every work order — checked first since it is a superset of the maintenance scopes
+  if (isDirectorOfSchools(groups)) return 'district_wide';
+  if (isCountyWideMaintenance(groups)) return 'county_wide';
+  if (isSchoolMaintenanceWorker(groups)) return 'school_only';
+  if (isMaintenanceDirector(groups)) return 'director';
+  return undefined;
 }
 
 const TICKET_PRIORITY_CHANGE_GROUP_ENV_VARS = [

@@ -284,6 +284,12 @@ async function resolveChargerForCheckout(tx: Prisma.TransactionClient, serialNum
     charger = await tx.charger.create({
       data: { serialNumber, status: 'active' },
     });
+  } else if (charger.status === 'disposed') {
+    throw new AppError(
+      `Charger ${serialNumber} was marked ${charger.disposedReason ?? 'disposed'} and can't be assigned`,
+      409,
+      'CONFLICT'
+    );
   } else if (charger.status === 'checked_out') {
     const activeElsewhere = await tx.chargerAssignment.findFirst({
       where:  { chargerId: charger.id, returnedAt: null },
@@ -327,7 +333,7 @@ export async function assignCharger(
 
       const existingPairing = await tx.chargerAssignment.findUnique({
         where:  { deviceAssignmentId },
-        select: { id: true, chargerId: true, charger: { select: { serialNumber: true } } },
+        select: { id: true, chargerId: true, returnedAt: true, charger: { select: { serialNumber: true } } },
       });
 
       if (existingPairing) {
@@ -335,11 +341,37 @@ export async function assignCharger(
           throw new AppError('This charger is already assigned to this checkout', 409, 'CONFLICT');
         }
 
-        // Return the old charger to inventory, then resolve the new one.
-        await tx.charger.update({
-          where: { id: existingPairing.chargerId },
-          data:  { status: 'active' },
-        });
+        if (existingPairing.returnedAt === null) {
+          // The old charger is still out with the user and is being swapped, so it
+          // is not coming back into stock — either way it's out of circulation.
+          if (!data.replaceReason) {
+            throw new AppError('A reason (broken or lost) is required to replace a charger', 400, 'VALIDATION_ERROR');
+          }
+
+          // Record why on the user's history, and mark the registry row disposed so
+          // the serial can't be scanned out again.
+          await tx.charger.update({
+            where: { id: existingPairing.chargerId },
+            data: {
+              status:         'disposed',
+              isDisposed:     true,
+              disposedDate:   new Date(),
+              disposedReason: data.replaceReason,
+            },
+          });
+          await tx.chargerReplacement.create({
+            data: {
+              chargerAssignmentId: existingPairing.id,
+              oldChargerId:        existingPairing.chargerId,
+              reason:              data.replaceReason,
+              notes:               data.replaceNotes || null,
+              replacedBy:          performedByUserId,
+            },
+          });
+        }
+        // else: the old charger was already returned to stock when its pairing was
+        // closed — nothing to explain, so no reason is needed and its row is left
+        // untouched (it may have been reissued or disposed since).
         const charger = await resolveChargerForCheckout(tx, data.serialNumber);
 
         // Re-point the SAME ChargerAssignment row at the new charger instead of
@@ -364,6 +396,8 @@ export async function assignCharger(
         log.info('Charger replaced', {
           chargerAssignmentId: chargerAssignment.id,
           chargerId:           charger.id,
+          oldChargerId:        existingPairing.chargerId,
+          reason:              data.replaceReason,
           deviceAssignmentId,
           performedBy:         performedByUserId,
         });
@@ -720,8 +754,24 @@ export async function getByUser(userId: string) {
       checkedOutByUser: { select: { firstName: true, lastName: true } },
       // `checkoutAt` is added here (not to the shared select) so the user
       // checkout-history page can render the charger as its own row with
-      // its own checkout date.
-      chargerAssignment: { select: { ...openChargerAssignmentSelect, checkoutAt: true } },
+      // its own checkout date. Replacements let it also show swapped-out
+      // chargers and why they were replaced.
+      chargerAssignment: {
+        select: {
+          ...openChargerAssignmentSelect,
+          checkoutAt: true,
+          replacements: {
+            orderBy: { replacedAt: 'asc' },
+            select: {
+              id: true,
+              reason: true,
+              notes: true,
+              replacedAt: true,
+              oldCharger: { select: { serialNumber: true } },
+            },
+          },
+        },
+      },
     },
   });
 }

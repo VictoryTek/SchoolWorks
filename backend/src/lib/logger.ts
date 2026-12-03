@@ -198,4 +198,6 @@ export const loggers = {
   push: createLogger('PushService'),
   notificationPreferences: createLogger('NotificationPreferencesService'),
   requestBadges: createLogger('RequestBadgesService'),
+  todo: createLogger('TodoService'),
+  dashboard: createLogger('DashboardService'),
 };

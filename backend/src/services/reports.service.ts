@@ -1,196 +1,442 @@
+/**
+ * Reports service — the numbers behind the Reports page (Overview, Work Orders, Device Incidents).
+ *
+ * One set of definitions, used by every report so cards, tables, trends and exports agree:
+ *  - ACTIVE backlog = OPEN + IN_PROGRESS + ON_HOLD, as of right now. LONG_TERM is reported
+ *    separately (it is never silently folded in or dropped).
+ *  - OPENED in a period = created in it. CLOSED in a period = `closedAt` in it, whenever the
+ *    ticket was created. A reopened ticket has no `closedAt`, so it isn't counted as closed
+ *    until it closes again.
+ *  - RESOLUTION time = created -> (resolvedAt ?? closedAt) for tickets closed in the period,
+ *    reported as median AND average; null (never 0) when nothing was completed.
+ *  - AGED = active tickets created more than 14 days ago. Aged, unassigned and urgent-over-7-days
+ *    describe the queue right now and ignore the selected period.
+ *  - A period is a range of calendar days in the district time zone; the end day is included in
+ *    full (see utils/reportingPeriod.ts). Weekly trends use Monday weeks.
+ *
+ * REPORTS access is district-wide (Admin, Director of Schools, Asst. Director), so nothing is
+ * scoped per user; the optional school/department filters narrow the data.
+ */
+
+import { Prisma, type TicketStatus } from '@prisma/client';
+import type {
+  AssigneeWorkloadRow,
+  BacklogAgeBand,
+  DeviceIncidentsReportDto,
+  IncidentCountRow,
+  IncidentSchoolRow,
+  PriorityCountRow,
+  ReportDepartment,
+  ReportMetaDto,
+  ReportsOverviewDto,
+  ReportsQuery,
+  RepeatEquipmentRow,
+  ResolutionStats,
+  SchoolWorkOrderRow,
+  TurnaroundRow,
+  WorkOrdersReportDto,
+} from '@mgspe/shared-types';
 import { prisma } from '../lib/prisma';
 import { createLogger } from '../lib/logger';
-import { Prisma } from '@prisma/client';
+import { NotFoundError } from '../utils/errors';
+import {
+  average,
+  hoursBetween,
+  median,
+  resolvePeriod,
+  weekStartOf,
+  weeklyBuckets,
+  ymdInZone,
+  type PeriodWindow,
+  type ResolvedPeriod,
+} from '../utils/reportingPeriod';
 
 const log = createLogger('ReportsService');
 
-/** Open work orders older than this (no resolution yet) are flagged as overdue. */
-const OVERDUE_OPEN_THRESHOLD_DAYS = 14;
+const DAY_MS = 86_400_000;
+const ACTIVE_STATUSES: TicketStatus[] = ['OPEN', 'IN_PROGRESS', 'ON_HOLD'];
+const BACKLOG_STATUSES: TicketStatus[] = [...ACTIVE_STATUSES, 'LONG_TERM'];
+const PRIORITY_ORDER: PriorityCountRow['priority'][] = ['URGENT', 'HIGH', 'MEDIUM', 'LOW'];
+const SEVERITY_ORDER = ['minor', 'moderate', 'severe', 'total_loss'];
+const INCIDENT_STATUS_ORDER = ['reported', 'invoiced', 'in_repair', 'resolved', 'waived'];
+const DEPARTMENT_LABELS: Record<string, string> = { TECHNOLOGY: 'Technology', MAINTENANCE: 'Maintenance' };
 
-export interface ReportsOverviewFilters {
-  startDate?: Date;
-  endDate?: Date;
-  department?: 'TECHNOLOGY' | 'MAINTENANCE';
-}
+// ---------------------------------------------------------------------------
+// Context shared by every report
+// ---------------------------------------------------------------------------
 
-export interface ResolutionTimeBucket {
-  key: string;
-  label: string;
-  avgHours: number | null;
-  count: number;
-}
-
-export interface ClosedAgeBucket {
-  bucket: '0-7d' | '8-30d' | '31-90d' | '90+d';
-  count: number;
-}
-
-export interface LocationWorkOrderSummary {
+interface ReportContext {
+  now: Date;
+  period: ResolvedPeriod;
   locationId: string | null;
-  locationName: string;
-  openCount: number;
-  closedCount: number;
-  avgResolutionHours: number | null;
+  locationName: string | null;
+  department: ReportDepartment | null;
 }
 
-export interface AssigneeWorkload {
-  assignedToId: string;
-  assigneeName: string;
-  openCount: number;
-}
+/** Resolves the period (including the admin-set school year) and checks the school exists. */
+async function buildContext(query: ReportsQuery, departmentApplies: boolean): Promise<ReportContext> {
+  const now = new Date();
+  const settings = await prisma.systemSettings.findUnique({ where: { id: 'singleton' } });
+  const schoolYear =
+    settings?.fiscalYearStart && settings.fiscalYearEnd
+      ? { startYmd: ymdInZone(settings.fiscalYearStart), endYmd: ymdInZone(settings.fiscalYearEnd) }
+      : null;
 
-export interface SchoolIncidentSummary {
-  schoolId: string | null;
-  schoolName: string;
-  totalCount: number;
-  statusCounts: Record<string, number>;
-  severityCounts: Record<string, number>;
-  avgResolutionHours: number | null;
-  avgCost: number;
-}
+  const period = resolvePeriod(
+    { range: query.range, startDate: query.startDate, endDate: query.endDate },
+    { now, schoolYear },
+  );
 
-export interface RepeatIncidentEquipment {
-  equipmentId: string;
-  assetTag: string;
-  name: string;
-  incidentCount: number;
-}
+  let locationName: string | null = null;
+  if (query.locationId) {
+    const location = await prisma.officeLocation.findUnique({
+      where: { id: query.locationId },
+      select: { name: true },
+    });
+    if (!location) throw new NotFoundError('Location', query.locationId);
+    locationName = location.name;
+  }
 
-export interface ReportsOverview {
-  generatedAt: string;
-  filters: {
-    startDate: string | null;
-    endDate: string | null;
-    department: 'TECHNOLOGY' | 'MAINTENANCE' | null;
-  };
-  workOrders: {
-    statusCounts: Record<string, number>;
-    openCount: number;
-    closedCount: number;
-    avgResolutionHours: number | null;
-    avgResolutionByDepartment: ResolutionTimeBucket[];
-    avgResolutionByCategory: ResolutionTimeBucket[];
-    closedTicketAgeBuckets: ClosedAgeBucket[];
-    byPriority: { priority: string; count: number }[];
-    byLocation: LocationWorkOrderSummary[];
-    overdueOpenCount: number;
-    assigneeWorkload: AssigneeWorkload[];
-  };
-  deviceIncidents: {
-    totalCount: number;
-    statusCounts: Record<string, number>;
-    severityDistribution: Record<string, number>;
-    avgResolutionHours: number | null;
-    bySchool: SchoolIncidentSummary[];
-    repeatIncidentEquipment: RepeatIncidentEquipment[];
+  return {
+    now,
+    period,
+    locationId: query.locationId ?? null,
+    locationName,
+    department: departmentApplies ? (query.department ?? null) : null,
   };
 }
+
+function metaOf(ctx: ReportContext): ReportMetaDto {
+  const { period } = ctx;
+  return {
+    generatedAt: ctx.now.toISOString(),
+    period: {
+      range: period.range,
+      startDate: period.startYmd,
+      endDate: period.endYmd,
+      label: period.label,
+      isPartial: period.isPartial,
+      previous: { startDate: period.previous.startYmd, endDate: period.previous.endYmd, label: period.previous.label },
+    },
+    filters: { locationId: ctx.locationId, locationName: ctx.locationName, department: ctx.department },
+  };
+}
+
+const ticketScope = (ctx: ReportContext): Prisma.TicketWhereInput => ({
+  ...(ctx.locationId ? { officeLocationId: ctx.locationId } : {}),
+  ...(ctx.department ? { department: ctx.department } : {}),
+});
+
+const inWindow = (window: PeriodWindow) => ({ gte: window.start, lt: window.endExclusive });
 
 // ---------------------------------------------------------------------------
-// Helpers
+// Tickets closed in a window
 // ---------------------------------------------------------------------------
 
-const hoursBetween = (from: Date, to: Date): number => (to.getTime() - from.getTime()) / 3_600_000;
+interface ClosedTicket {
+  createdAt: Date;
+  closedAt: Date;
+  hours: number;
+  department: string;
+  categoryId: string | null;
+  categoryName: string;
+  officeLocationId: string | null;
+}
 
-const average = (values: number[]): number | null =>
-  values.length === 0 ? null : values.reduce((sum, v) => sum + v, 0) / values.length;
+/**
+ * Resolution time uses resolvedAt ?? closedAt: resolvedAt is only set on tickets resolved
+ * before the RESOLVED status was removed, so closedAt is the fallback for every other ticket.
+ */
+async function loadClosedTickets(scope: Prisma.TicketWhereInput, window: PeriodWindow): Promise<ClosedTicket[]> {
+  const rows = await prisma.ticket.findMany({
+    where: { ...scope, status: 'CLOSED', closedAt: inWindow(window) },
+    select: {
+      createdAt: true,
+      resolvedAt: true,
+      closedAt: true,
+      department: true,
+      officeLocationId: true,
+      categoryId: true,
+      workOrderCategory: { select: { name: true } },
+    },
+  });
+  return rows.map((t) => ({
+    createdAt: t.createdAt,
+    closedAt: t.closedAt!,
+    hours: hoursBetween(t.createdAt, t.resolvedAt ?? t.closedAt!),
+    department: t.department,
+    categoryId: t.categoryId,
+    categoryName: t.workOrderCategory?.name ?? 'Uncategorized',
+    officeLocationId: t.officeLocationId,
+  }));
+}
 
-const closedAgeBucket = (closedAt: Date, now: Date): ClosedAgeBucket['bucket'] => {
-  const ageDays = (now.getTime() - closedAt.getTime()) / 86_400_000;
-  if (ageDays <= 7) return '0-7d';
-  if (ageDays <= 30) return '8-30d';
-  if (ageDays <= 90) return '31-90d';
-  return '90+d';
+const resolutionStats = (tickets: { hours: number }[]): ResolutionStats => {
+  const hours = tickets.map((t) => t.hours);
+  return { medianHours: median(hours), averageHours: average(hours), completedCount: hours.length };
 };
 
+async function locationNames(ids: (string | null)[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids.filter((id): id is string => id !== null))];
+  if (unique.length === 0) return new Map();
+  const rows = await prisma.officeLocation.findMany({ where: { id: { in: unique } }, select: { id: true, name: true } });
+  return new Map(rows.map((l) => [l.id, l.name]));
+}
+
 // ---------------------------------------------------------------------------
-// getReportsOverview
+// Overview
+// ---------------------------------------------------------------------------
+
+export async function getOverviewReport(query: ReportsQuery): Promise<ReportsOverviewDto> {
+  const ctx = await buildContext(query, true);
+  log.info('getOverviewReport', { range: ctx.period.range, locationId: ctx.locationId, department: ctx.department });
+
+  const { period, now } = ctx;
+  const scope = ticketScope(ctx);
+  const activeWhere: Prisma.TicketWhereInput = { ...scope, status: { in: ACTIVE_STATUSES } };
+  const sevenDaysAgo = new Date(now.getTime() - 7 * DAY_MS);
+  const fourteenDaysAgo = new Date(now.getTime() - 14 * DAY_MS);
+
+  const [
+    statusGroups,
+    band0to7,
+    band8to14,
+    unassigned,
+    urgentOver7Days,
+    schoolStatusGroups,
+    schoolAgedGroups,
+    openedRows,
+    previousOpened,
+    closedTickets,
+    previousClosedTickets,
+  ] = await Promise.all([
+    prisma.ticket.groupBy({ by: ['status'], where: { ...scope, status: { in: BACKLOG_STATUSES } }, _count: { _all: true } }),
+    prisma.ticket.count({ where: { ...activeWhere, createdAt: { gte: sevenDaysAgo } } }),
+    prisma.ticket.count({ where: { ...activeWhere, createdAt: { gte: fourteenDaysAgo, lt: sevenDaysAgo } } }),
+    prisma.ticket.count({ where: { ...activeWhere, assignedToId: null } }),
+    prisma.ticket.count({ where: { ...activeWhere, priority: 'URGENT', createdAt: { lt: sevenDaysAgo } } }),
+    prisma.ticket.groupBy({
+      by: ['officeLocationId', 'status'],
+      where: { ...scope, status: { in: BACKLOG_STATUSES } },
+      _count: { _all: true },
+    }),
+    prisma.ticket.groupBy({
+      by: ['officeLocationId'],
+      where: { ...activeWhere, createdAt: { lt: fourteenDaysAgo } },
+      _count: { _all: true },
+    }),
+    prisma.ticket.findMany({ where: { ...scope, createdAt: inWindow(period) }, select: { createdAt: true } }),
+    prisma.ticket.count({ where: { ...scope, createdAt: inWindow(period.previous) } }),
+    loadClosedTickets(scope, period),
+    loadClosedTickets(scope, period.previous),
+  ]);
+
+  // ---- Backlog (right now) ----
+  const statusCount = (status: TicketStatus) => statusGroups.find((g) => g.status === status)?._count._all ?? 0;
+  const open = statusCount('OPEN');
+  const inProgress = statusCount('IN_PROGRESS');
+  const onHold = statusCount('ON_HOLD');
+  const agedOver14Days = schoolAgedGroups.reduce((sum, g) => sum + g._count._all, 0);
+  const ageBands: BacklogAgeBand[] = [
+    { key: '0-7d', label: '0–7 days', count: band0to7 },
+    { key: '8-14d', label: '8–14 days', count: band8to14 },
+    { key: '15+d', label: '15+ days', count: agedOver14Days },
+  ];
+
+  // ---- Weekly opened vs closed ----
+  const buckets = weeklyBuckets(period.startYmd, period.endYmd);
+  const bucketIndex = new Map(buckets.map((b, i) => [b.weekStart, i]));
+  const weekly = buckets.map((b) => ({ weekStart: b.weekStart, label: b.label, opened: 0, closed: 0 }));
+  for (const row of openedRows) {
+    const i = bucketIndex.get(weekStartOf(row.createdAt));
+    if (i !== undefined) weekly[i].opened++;
+  }
+  for (const ticket of closedTickets) {
+    const i = bucketIndex.get(weekStartOf(ticket.closedAt));
+    if (i !== undefined) weekly[i].closed++;
+  }
+
+  // ---- Schools ----
+  type SchoolAcc = { active: number; longTerm: number; aged: number; closedHours: number[] };
+  const schools = new Map<string, SchoolAcc>();
+  const school = (id: string | null): SchoolAcc => {
+    const key = id ?? 'none';
+    let acc = schools.get(key);
+    if (!acc) schools.set(key, (acc = { active: 0, longTerm: 0, aged: 0, closedHours: [] }));
+    return acc;
+  };
+  for (const g of schoolStatusGroups) {
+    if (g.status === 'LONG_TERM') school(g.officeLocationId).longTerm += g._count._all;
+    else school(g.officeLocationId).active += g._count._all;
+  }
+  for (const g of schoolAgedGroups) school(g.officeLocationId).aged += g._count._all;
+  for (const t of closedTickets) school(t.officeLocationId).closedHours.push(t.hours);
+
+  const names = await locationNames([...schools.keys()].map((k) => (k === 'none' ? null : k)));
+  const schoolRows: SchoolWorkOrderRow[] = [...schools.entries()]
+    .map(([key, acc]) => ({
+      locationId: key === 'none' ? null : key,
+      name: key === 'none' ? 'No school assigned' : (names.get(key) ?? 'Unknown location'),
+      active: acc.active,
+      longTerm: acc.longTerm,
+      agedOver14Days: acc.aged,
+      closed: acc.closedHours.length,
+      medianHours: median(acc.closedHours),
+      averageHours: average(acc.closedHours),
+    }))
+    .sort((a, b) => b.active - a.active || b.closed - a.closed || a.name.localeCompare(b.name));
+
+  const previousStats = resolutionStats(previousClosedTickets);
+
+  return {
+    ...metaOf(ctx),
+    backlog: {
+      active: open + inProgress + onHold,
+      open,
+      inProgress,
+      onHold,
+      longTerm: statusCount('LONG_TERM'),
+      agedOver14Days,
+      unassigned,
+      urgentOver7Days,
+      ageBands,
+    },
+    activity: {
+      opened: openedRows.length,
+      closed: closedTickets.length,
+      previousOpened,
+      previousClosed: previousClosedTickets.length,
+      weekly,
+    },
+    resolution: {
+      ...resolutionStats(closedTickets),
+      previousMedianHours: previousStats.medianHours,
+      previousCompletedCount: previousStats.completedCount,
+    },
+    schools: schoolRows,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Work Orders tab
+// ---------------------------------------------------------------------------
+
+function turnaroundRows(
+  tickets: ClosedTicket[],
+  keyOf: (t: ClosedTicket) => string,
+  labelOf: (t: ClosedTicket) => string,
+): TurnaroundRow[] {
+  const groups = new Map<string, { label: string; hours: number[] }>();
+  for (const t of tickets) {
+    const key = keyOf(t);
+    const group = groups.get(key) ?? { label: labelOf(t), hours: [] };
+    group.hours.push(t.hours);
+    groups.set(key, group);
+  }
+  return [...groups.entries()]
+    .map(([key, g]) => ({
+      key,
+      label: g.label,
+      closed: g.hours.length,
+      medianHours: median(g.hours),
+      averageHours: average(g.hours),
+    }))
+    .sort((a, b) => b.closed - a.closed || a.label.localeCompare(b.label));
+}
+
+export async function getWorkOrdersReport(query: ReportsQuery): Promise<WorkOrdersReportDto> {
+  const ctx = await buildContext(query, true);
+  log.info('getWorkOrdersReport', { range: ctx.period.range, locationId: ctx.locationId, department: ctx.department });
+
+  const scope = ticketScope(ctx);
+  const activeWhere: Prisma.TicketWhereInput = { ...scope, status: { in: ACTIVE_STATUSES } };
+
+  const [priorityGroups, assigneeGroups, closedTickets] = await Promise.all([
+    prisma.ticket.groupBy({ by: ['priority'], where: activeWhere, _count: { _all: true } }),
+    prisma.ticket.groupBy({ by: ['assignedToId'], where: activeWhere, _count: { _all: true } }),
+    loadClosedTickets(scope, ctx.period),
+  ]);
+
+  const activeByPriority: PriorityCountRow[] = PRIORITY_ORDER.map((priority) => ({
+    priority,
+    count: priorityGroups.find((g) => g.priority === priority)?._count._all ?? 0,
+  }));
+
+  const assigneeIds = assigneeGroups.map((g) => g.assignedToId).filter((id): id is string => id !== null);
+  const users = assigneeIds.length
+    ? await prisma.user.findMany({ where: { id: { in: assigneeIds } }, select: { id: true, firstName: true, lastName: true } })
+    : [];
+  const userNames = new Map(users.map((u) => [u.id, `${u.firstName} ${u.lastName}`.trim()]));
+  const assigneeWorkload: AssigneeWorkloadRow[] = assigneeGroups
+    .map((g) => ({
+      assignedToId: g.assignedToId,
+      name: g.assignedToId === null ? 'Unassigned' : (userNames.get(g.assignedToId) ?? 'Unknown user'),
+      active: g._count._all,
+    }))
+    .sort((a, b) => b.active - a.active || a.name.localeCompare(b.name));
+
+  return {
+    ...metaOf(ctx),
+    resolution: resolutionStats(closedTickets),
+    activeByPriority,
+    assigneeWorkload,
+    turnaroundByCategory: turnaroundRows(
+      closedTickets,
+      (t) => t.categoryId ?? 'uncategorized',
+      (t) => t.categoryName,
+    ),
+    turnaroundByDepartment: turnaroundRows(
+      closedTickets,
+      (t) => t.department,
+      (t) => DEPARTMENT_LABELS[t.department] ?? t.department,
+    ),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Device Incidents tab
 // ---------------------------------------------------------------------------
 
 /**
- * Effective resolution timestamp for a ticket = resolvedAt ?? closedAt.
- * resolvedAt is only ever set on tickets resolved before the RESOLVED status
- * was removed (see WorkOrderService.updateStatus) — all tickets since then close
- * with resolvedAt permanently null. Averaging only resolvedAt would silently drop
- * those tickets from every resolution-time metric, so closedAt is the fallback.
+ * An incident's school is where the device was checked out (assignment.locationId); only when
+ * that is unknown does it fall back to the device's own location.
  */
-export async function getReportsOverview(filters: ReportsOverviewFilters): Promise<ReportsOverview> {
-  log.info('getReportsOverview', { filters });
-
-  const ticketDateWhere: Prisma.TicketWhereInput = (filters.startDate || filters.endDate)
+const incidentLocationWhere = (locationId: string | null): Prisma.DamageIncidentWhereInput =>
+  locationId
     ? {
-        createdAt: {
-          ...(filters.startDate ? { gte: filters.startDate } : {}),
-          ...(filters.endDate ? { lte: filters.endDate } : {}),
-        },
+        OR: [
+          { assignment: { locationId } },
+          {
+            AND: [
+              { OR: [{ assignmentId: null }, { assignment: { locationId: null } }] },
+              { equipment: { officeLocationId: locationId } },
+            ],
+          },
+        ],
       }
     : {};
 
-  const ticketWhere: Prisma.TicketWhereInput = {
-    ...(filters.department ? { department: filters.department } : {}),
-    ...ticketDateWhere,
-  };
+const countRows = (counts: Map<string, number>, order: string[]): IncidentCountRow[] => {
+  const known = order.filter((key) => counts.has(key)).map((key) => ({ key, count: counts.get(key)! }));
+  const other = [...counts.entries()]
+    .filter(([key]) => !order.includes(key))
+    .map(([key, count]) => ({ key, count }))
+    .sort((a, b) => b.count - a.count);
+  return [...known, ...other];
+};
 
-  const incidentWhere: Prisma.DamageIncidentWhereInput = (filters.startDate || filters.endDate)
-    ? {
-        reportedAt: {
-          ...(filters.startDate ? { gte: filters.startDate } : {}),
-          ...(filters.endDate ? { lte: filters.endDate } : {}),
-        },
-      }
-    : {};
+export async function getDeviceIncidentsReport(query: ReportsQuery): Promise<DeviceIncidentsReportDto> {
+  // The department filter is a work-order filter; device incidents aren't split by department.
+  const ctx = await buildContext(query, false);
+  log.info('getDeviceIncidentsReport', { range: ctx.period.range, locationId: ctx.locationId });
 
-  const now = new Date();
-  const overdueThreshold = new Date(now.getTime() - OVERDUE_OPEN_THRESHOLD_DAYS * 86_400_000);
+  const { period } = ctx;
+  const locationWhere = incidentLocationWhere(ctx.locationId);
 
-  const [
-    statusGrouped,
-    priorityGrouped,
-    locationStatusGrouped,
-    resolutionTickets,
-    closedTickets,
-    overdueOpenCount,
-    assigneeGrouped,
-    locations,
-    incidents,
-  ] = await Promise.all([
-    prisma.ticket.groupBy({ by: ['status'], where: ticketWhere, _count: { status: true } }),
-    prisma.ticket.groupBy({ by: ['priority'], where: ticketWhere, _count: { priority: true } }),
-    prisma.ticket.groupBy({ by: ['officeLocationId', 'status'], where: ticketWhere, _count: { status: true } }),
-    prisma.ticket.findMany({
-      where: { ...ticketWhere, OR: [{ resolvedAt: { not: null } }, { closedAt: { not: null } }] },
-      select: {
-        id: true,
-        createdAt: true,
-        resolvedAt: true,
-        closedAt: true,
-        department: true,
-        officeLocationId: true,
-        categoryId: true,
-        workOrderCategory: { select: { name: true } },
-      },
-    }),
-    prisma.ticket.findMany({
-      where: { ...ticketWhere, status: 'CLOSED', closedAt: { not: null } },
-      select: { id: true, closedAt: true },
-    }),
-    prisma.ticket.count({
-      where: {
-        ...ticketWhere,
-        status: { in: ['OPEN', 'IN_PROGRESS', 'ON_HOLD'] },
-        createdAt: { lte: overdueThreshold },
-      },
-    }),
-    prisma.ticket.groupBy({
-      by: ['assignedToId'],
-      where: { ...ticketWhere, status: { in: ['OPEN', 'IN_PROGRESS', 'ON_HOLD'] }, assignedToId: { not: null } },
-      _count: { assignedToId: true },
-    }),
-    prisma.officeLocation.findMany({ select: { id: true, name: true } }),
+  const [incidents, previousTotal] = await Promise.all([
     prisma.damageIncident.findMany({
-      where: incidentWhere,
+      where: { ...locationWhere, reportedAt: inWindow(period) },
       select: {
-        id: true,
         status: true,
         severity: true,
         estimatedCost: true,
@@ -201,197 +447,90 @@ export async function getReportsOverview(filters: ReportsOverviewFilters): Promi
         assignment: { select: { locationId: true } },
       },
     }),
+    prisma.damageIncident.count({ where: { ...locationWhere, reportedAt: inWindow(period.previous) } }),
   ]);
 
-  const locationNames = new Map(locations.map((l) => [l.id, l.name]));
+  // ---- Weekly trend ----
+  const buckets = weeklyBuckets(period.startYmd, period.endYmd);
+  const bucketIndex = new Map(buckets.map((b, i) => [b.weekStart, i]));
+  const weekly = buckets.map((b) => ({ weekStart: b.weekStart, label: b.label, count: 0 }));
 
-  // ---- Work order status / priority counts ----
-  const statusCounts: Record<string, number> = { OPEN: 0, IN_PROGRESS: 0, ON_HOLD: 0, LONG_TERM: 0, CLOSED: 0 };
-  for (const row of statusGrouped) statusCounts[row.status] = row._count.status;
-  const openCount = statusCounts.OPEN + statusCounts.IN_PROGRESS + statusCounts.ON_HOLD;
-  const closedCount = statusCounts.CLOSED;
-
-  const byPriority = priorityGrouped.map((r) => ({ priority: r.priority, count: r._count.priority }));
-
-  // ---- Resolution time ----
-  const resolutionHours = resolutionTickets.map((t) => ({
-    hours: hoursBetween(t.createdAt, (t.resolvedAt ?? t.closedAt)!),
-    department: t.department,
-    categoryId: t.categoryId,
-    categoryName: t.workOrderCategory?.name ?? 'Uncategorized',
-    officeLocationId: t.officeLocationId,
-  }));
-
-  const avgResolutionHours = average(resolutionHours.map((r) => r.hours));
-
-  const byDeptMap = new Map<string, number[]>();
-  const byCategoryMap = new Map<string, { name: string; hours: number[] }>();
-  const byLocationHoursMap = new Map<string, number[]>();
-  for (const r of resolutionHours) {
-    if (!byDeptMap.has(r.department)) byDeptMap.set(r.department, []);
-    byDeptMap.get(r.department)!.push(r.hours);
-
-    const categoryKey = r.categoryId ?? 'uncategorized';
-    if (!byCategoryMap.has(categoryKey)) byCategoryMap.set(categoryKey, { name: r.categoryName, hours: [] });
-    byCategoryMap.get(categoryKey)!.hours.push(r.hours);
-
-    const locationKey = r.officeLocationId ?? 'unassigned';
-    if (!byLocationHoursMap.has(locationKey)) byLocationHoursMap.set(locationKey, []);
-    byLocationHoursMap.get(locationKey)!.push(r.hours);
-  }
-
-  const avgResolutionByDepartment: ResolutionTimeBucket[] = Array.from(byDeptMap.entries()).map(([dept, hours]) => ({
-    key: dept,
-    label: dept,
-    avgHours: average(hours),
-    count: hours.length,
-  }));
-
-  const avgResolutionByCategory: ResolutionTimeBucket[] = Array.from(byCategoryMap.entries())
-    .map(([key, { name, hours }]) => ({ key, label: name, avgHours: average(hours), count: hours.length }))
-    .sort((a, b) => b.count - a.count);
-
-  // ---- Closed-ticket age buckets ----
-  const bucketCounts: Record<ClosedAgeBucket['bucket'], number> = { '0-7d': 0, '8-30d': 0, '31-90d': 0, '90+d': 0 };
-  for (const t of closedTickets) {
-    bucketCounts[closedAgeBucket(t.closedAt!, now)]++;
-  }
-  const closedTicketAgeBuckets: ClosedAgeBucket[] = (['0-7d', '8-30d', '31-90d', '90+d'] as const).map((bucket) => ({
-    bucket,
-    count: bucketCounts[bucket],
-  }));
-
-  // ---- Work orders by school ----
-  const byLocationStatusMap = new Map<string, { open: number; closed: number }>();
-  for (const row of locationStatusGrouped) {
-    const key = row.officeLocationId ?? 'unassigned';
-    if (!byLocationStatusMap.has(key)) byLocationStatusMap.set(key, { open: 0, closed: 0 });
-    const entry = byLocationStatusMap.get(key)!;
-    if (row.status === 'CLOSED') entry.closed += row._count.status;
-    else entry.open += row._count.status;
-  }
-  const allLocationKeys = new Set([...byLocationStatusMap.keys(), ...byLocationHoursMap.keys()]);
-  const byLocation: LocationWorkOrderSummary[] = Array.from(allLocationKeys).map((key) => ({
-    locationId: key === 'unassigned' ? null : key,
-    locationName: key === 'unassigned' ? 'Unassigned' : (locationNames.get(key) ?? 'Unknown Location'),
-    openCount: byLocationStatusMap.get(key)?.open ?? 0,
-    closedCount: byLocationStatusMap.get(key)?.closed ?? 0,
-    avgResolutionHours: average(byLocationHoursMap.get(key) ?? []),
-  })).sort((a, b) => (b.openCount + b.closedCount) - (a.openCount + a.closedCount));
-
-  // ---- Assignee workload ----
-  const assigneeIds = assigneeGrouped.map((r) => r.assignedToId).filter((id): id is string => id !== null);
-  const assignees = assigneeIds.length > 0
-    ? await prisma.user.findMany({ where: { id: { in: assigneeIds } }, select: { id: true, firstName: true, lastName: true } })
-    : [];
-  const assigneeNames = new Map(assignees.map((u) => [u.id, `${u.firstName} ${u.lastName}`]));
-  const assigneeWorkload: AssigneeWorkload[] = assigneeGrouped
-    .filter((r) => r.assignedToId !== null)
-    .map((r) => ({
-      assignedToId: r.assignedToId!,
-      assigneeName: assigneeNames.get(r.assignedToId!) ?? 'Unknown',
-      openCount: r._count.assignedToId,
-    }))
-    .sort((a, b) => b.openCount - a.openCount);
-
-  // ---- Device incidents ----
-  const incidentStatusCounts: Record<string, number> = {};
-  const incidentSeverityCounts: Record<string, number> = {};
-  const incidentResolutionHours: number[] = [];
-  const bySchoolMap = new Map<string, {
-    name: string;
-    statusCounts: Record<string, number>;
-    severityCounts: Record<string, number>;
-    resolutionHours: number[];
-    costs: number[];
-    totalCount: number;
-  }>();
-  const equipmentIncidentCounts = new Map<string, { assetTag: string; name: string; count: number }>();
+  // ---- Walk the incidents once ----
+  const severity = new Map<string, number>();
+  const status = new Map<string, number>();
+  const resolutionHours: number[] = [];
+  const costs: number[] = [];
+  type SchoolAcc = { incidents: number; resolutionHours: number[]; costs: number[] };
+  const schools = new Map<string, SchoolAcc>();
+  const equipment = new Map<string, RepeatEquipmentRow>();
 
   for (const incident of incidents) {
-    incidentStatusCounts[incident.status] = (incidentStatusCounts[incident.status] ?? 0) + 1;
-    incidentSeverityCounts[incident.severity] = (incidentSeverityCounts[incident.severity] ?? 0) + 1;
+    const i = bucketIndex.get(weekStartOf(incident.reportedAt));
+    if (i !== undefined) weekly[i].count++;
 
-    const cost = parseFloat((incident.estimatedCost ?? 0).toString());
-    const resolutionH = incident.resolvedAt ? hoursBetween(incident.reportedAt, incident.resolvedAt) : null;
-    if (resolutionH !== null) incidentResolutionHours.push(resolutionH);
+    severity.set(incident.severity, (severity.get(incident.severity) ?? 0) + 1);
+    status.set(incident.status, (status.get(incident.status) ?? 0) + 1);
+
+    const hours = incident.resolvedAt ? hoursBetween(incident.reportedAt, incident.resolvedAt) : null;
+    const cost = incident.estimatedCost === null ? null : Number(incident.estimatedCost);
+    if (hours !== null) resolutionHours.push(hours);
+    if (cost !== null) costs.push(cost);
 
     const schoolId = incident.assignment?.locationId ?? incident.equipment?.officeLocationId ?? null;
-    const schoolKey = schoolId ?? 'unassigned';
-    if (!bySchoolMap.has(schoolKey)) {
-      bySchoolMap.set(schoolKey, {
-        name: schoolId ? (locationNames.get(schoolId) ?? 'Unknown Location') : 'Unassigned',
-        statusCounts: {},
-        severityCounts: {},
-        resolutionHours: [],
-        costs: [],
-        totalCount: 0,
-      });
-    }
-    const schoolEntry = bySchoolMap.get(schoolKey)!;
-    schoolEntry.totalCount++;
-    schoolEntry.statusCounts[incident.status] = (schoolEntry.statusCounts[incident.status] ?? 0) + 1;
-    schoolEntry.severityCounts[incident.severity] = (schoolEntry.severityCounts[incident.severity] ?? 0) + 1;
-    if (resolutionH !== null) schoolEntry.resolutionHours.push(resolutionH);
-    schoolEntry.costs.push(cost);
+    const key = schoolId ?? 'none';
+    const acc = schools.get(key) ?? { incidents: 0, resolutionHours: [], costs: [] };
+    acc.incidents++;
+    if (hours !== null) acc.resolutionHours.push(hours);
+    if (cost !== null) acc.costs.push(cost);
+    schools.set(key, acc);
 
     if (incident.equipmentId && incident.equipment) {
-      if (!equipmentIncidentCounts.has(incident.equipmentId)) {
-        equipmentIncidentCounts.set(incident.equipmentId, {
-          assetTag: incident.equipment.assetTag,
-          name: incident.equipment.name,
-          count: 0,
-        });
-      }
-      equipmentIncidentCounts.get(incident.equipmentId)!.count++;
+      const row = equipment.get(incident.equipmentId) ?? {
+        equipmentId: incident.equipmentId,
+        assetTag: incident.equipment.assetTag,
+        name: incident.equipment.name,
+        incidentCount: 0,
+      };
+      row.incidentCount++;
+      equipment.set(incident.equipmentId, row);
     }
   }
 
-  const bySchool: SchoolIncidentSummary[] = Array.from(bySchoolMap.entries())
-    .map(([key, entry]) => ({
-      schoolId: key === 'unassigned' ? null : key,
-      schoolName: entry.name,
-      totalCount: entry.totalCount,
-      statusCounts: entry.statusCounts,
-      severityCounts: entry.severityCounts,
-      avgResolutionHours: average(entry.resolutionHours),
-      avgCost: average(entry.costs) ?? 0,
+  const names = await locationNames([...schools.keys()].map((k) => (k === 'none' ? null : k)));
+  const bySchool: IncidentSchoolRow[] = [...schools.entries()]
+    .map(([key, acc]) => ({
+      schoolId: key === 'none' ? null : key,
+      name: key === 'none' ? 'No school assigned' : (names.get(key) ?? 'Unknown location'),
+      incidents: acc.incidents,
+      resolvedCount: acc.resolutionHours.length,
+      medianHours: median(acc.resolutionHours),
+      knownCostCount: acc.costs.length,
+      averageKnownCost: average(acc.costs),
     }))
-    .sort((a, b) => b.totalCount - a.totalCount);
-
-  const repeatIncidentEquipment: RepeatIncidentEquipment[] = Array.from(equipmentIncidentCounts.entries())
-    .filter(([, v]) => v.count > 1)
-    .map(([equipmentId, v]) => ({ equipmentId, assetTag: v.assetTag, name: v.name, incidentCount: v.count }))
-    .sort((a, b) => b.incidentCount - a.incidentCount)
-    .slice(0, 10);
+    .sort((a, b) => b.incidents - a.incidents || a.name.localeCompare(b.name));
 
   return {
-    generatedAt: now.toISOString(),
-    filters: {
-      startDate: filters.startDate?.toISOString() ?? null,
-      endDate: filters.endDate?.toISOString() ?? null,
-      department: filters.department ?? null,
+    ...metaOf(ctx),
+    total: incidents.length,
+    previousTotal,
+    weekly,
+    severity: countRows(severity, SEVERITY_ORDER),
+    status: countRows(status, INCIDENT_STATUS_ORDER),
+    resolution: {
+      medianHours: median(resolutionHours),
+      averageHours: average(resolutionHours),
+      resolvedCount: resolutionHours.length,
     },
-    workOrders: {
-      statusCounts,
-      openCount,
-      closedCount,
-      avgResolutionHours,
-      avgResolutionByDepartment,
-      avgResolutionByCategory,
-      closedTicketAgeBuckets,
-      byPriority,
-      byLocation,
-      overdueOpenCount,
-      assigneeWorkload,
+    cost: {
+      knownCount: costs.length,
+      unknownCount: incidents.length - costs.length,
+      totalKnown: costs.reduce((sum, c) => sum + c, 0),
+      averageKnown: average(costs),
     },
-    deviceIncidents: {
-      totalCount: incidents.length,
-      statusCounts: incidentStatusCounts,
-      severityDistribution: incidentSeverityCounts,
-      avgResolutionHours: average(incidentResolutionHours),
-      bySchool,
-      repeatIncidentEquipment,
-    },
+    bySchool,
+    repeatEquipment: [...equipment.values()]
+      .filter((row) => row.incidentCount > 1)
+      .sort((a, b) => b.incidentCount - a.incidentCount || a.assetTag.localeCompare(b.assetTag))
+      .slice(0, 10),
   };
 }

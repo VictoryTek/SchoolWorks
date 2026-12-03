@@ -197,6 +197,17 @@ const Users: React.FC = () => {
     setFilters({ status: value, page: '1' });
   };
 
+  // "Active" means differs from the defaults; page and rows don't count.
+  const filtersActive =
+    !!searchTerm || accountType !== 'all' || !!locationFilter || !!gradeLevelFilter || statusFilter !== 'all';
+
+  // One setFilters call: React Router does not queue successive URL updates.
+  // Also resets the debounced search so the query doesn't run once more with the old text.
+  const clearFilters = () => {
+    setDebouncedSearchTerm('');
+    setFilters({ search: '', accountType: 'all', location: '', grade: '', status: 'all', page: '1' });
+  };
+
   const handlePageChange = (page: number) => {
     setFilters({ page: String(page) });
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -481,14 +492,16 @@ const Users: React.FC = () => {
                         <MenuItem value="inactive">Inactive</MenuItem>
                       </PlainSelect>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                      <button
-                        onClick={() => { handleAccountTypeChange('all'); handleLocationFilterChange(''); handleGradeLevelFilterChange(''); handleStatusFilterChange('all'); setFilterDrawerOpen(false); }}
-                        className="btn btn-secondary btn-sm"
-                      >
-                        Clear Filters
-                      </button>
-                    </div>
+                    {filtersActive && (
+                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <button
+                          onClick={() => { clearFilters(); setFilterDrawerOpen(false); }}
+                          className="btn btn-secondary btn-sm"
+                        >
+                          Clear Filters
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -545,6 +558,11 @@ const Users: React.FC = () => {
                   <MenuItem value="active">Active</MenuItem>
                   <MenuItem value="inactive">Inactive</MenuItem>
                 </PlainSelect>
+                {filtersActive && (
+                  <button onClick={clearFilters} className="btn btn-secondary btn-sm">
+                    Clear Filters
+                  </button>
+                )}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                   <label style={{ fontSize: '0.875rem', whiteSpace: 'nowrap' }}>Show:</label>
                   <PlainSelect

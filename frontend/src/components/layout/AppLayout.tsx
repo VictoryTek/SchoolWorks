@@ -18,6 +18,7 @@ import { PUSH_STATUS_QUERY_KEY, isPushEnabled } from '../../services/pushService
 import { useRoomAssignmentAccess } from '../../hooks/useRoomAssignmentAccess';
 import { useRequestBadges, useMarkSectionVisited } from '../../hooks/queries/useRequestBadges';
 import type { RequestSection } from '../../types/requestBadges.types';
+import { updateAppBadge } from '../../utils/appBadge';
 import { OfflineIndicator } from '../responsive/OfflineIndicator';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import { WhatsNewDialog } from './WhatsNewDialog';
@@ -35,6 +36,15 @@ interface NavItem {
   requireTech?: boolean;
   requireDeviceManagement?: boolean;
   requireDeviceManagementElevated?: boolean;
+  /** Visible with EITHER Device Management access or Tech access — for a hub whose tabs span both
+   *  (Checkouts holds Room Check Out, which is a Technology permission). */
+  requireDeviceManagementOrTech?: boolean;
+  /** Visible with EITHER Device Management access or the ADMIN role — for the Tools & Reports hub,
+   *  whose Year Rollover tab is admin-only (an admin is not always in the Device Management group). */
+  requireDeviceManagementOrAdmin?: boolean;
+  /** Extra path prefixes this item owns for the active highlight / section auto-open — detail
+   *  pages that live outside the item's own path (e.g. /incidents/:id under Repairs & Billing). */
+  alsoActiveFor?: string[];
   requireDashboardAccess?: boolean;
   requireRoomAssignment?: boolean;
   requireFieldTripApprover?: boolean;
@@ -58,7 +68,13 @@ interface NavSection {
  * the two can never disagree about which nav item "owns" the current route
  * (e.g. /field-trips/approvals must match Field Trip Approvals, not Field Trips).
  */
-function findMatchingNavItem<T extends { path?: string }>(pathname: string, items: T[]): T | undefined {
+function findMatchingNavItem<T extends { path?: string; alsoActiveFor?: string[] }>(pathname: string, items: T[]): T | undefined {
+  // An item may also own detail pages that live outside its own path (see NavItem.alsoActiveFor).
+  const claimed = items.find((item) =>
+    item.alsoActiveFor?.some((p) => pathname === p || pathname.startsWith(p + '/')),
+  );
+  if (claimed) return claimed;
+
   return items.find((item) => {
     if (!item.path) return false;
     if (pathname === item.path) return true;
@@ -110,21 +126,15 @@ const NAV_SECTIONS: NavSection[] = [
     title: 'Device Management',
     items: [
       { label: 'DM Dashboard',   icon: '📱', path: '/device-management',               requireDashboardAccess: true },
-      { label: 'Checkouts',      icon: '📤', path: '/device-management/checkouts',      requireDeviceManagement: true },
-      { label: 'Quick Check',    icon: '⚡', path: '/device-management/quick-check',             requireDeviceManagement: true },
-      { label: 'Room Check Out', icon: '🚪', path: '/device-management/room-checkout',           requireTech: true },
-      { label: 'Bulk Checkout',  icon: '📋', path: '/device-management/checkouts/bulk',          requireDeviceManagement: true },
-      { label: 'Bulk Check-In',   icon: '📥', path: '/device-management/checkouts/bulk-checkin', requireDeviceManagement: true },
-      { label: 'Cart Assignment', icon: '🗂️', path: '/device-management/carts/assign',             requireDeviceManagement: true },
-      { label: 'Checked-Out Carts', icon: '🛒', path: '/device-management/carts',                    requireDeviceManagement: true },
-      { label: 'Incidents',      icon: '⚠️', path: '/incidents',                       requireDeviceManagement: true },
-      { label: 'Repair Tickets', icon: '🛠️', path: '/device-management/repair-tickets', requireDeviceManagement: true },
-      { label: 'Invoices',       icon: '💰', path: '/device-management/invoices',       requireDeviceManagement: true },
-      { label: 'Component Prices', icon: '🏷️', path: '/device-management/component-prices', requireDeviceManagementElevated: true },
-      { label: 'DM Reports',     icon: '📊', path: '/device-management/reports',        requireDeviceManagementElevated: true },
-      { label: 'Barcode Generator', icon: '🖨️', path: '/device-management/barcode-pdf', requireDeviceManagement: true },
-      { label: 'Intune Actions', icon: '☁️', path: '/device-management/intune-actions',  requireDeviceManagementElevated: true },
-      { label: 'Year Rollover',      icon: '🔄', path: '/device-management/rollover',     adminOnly: true },
+      // Each row below is a tabbed hub; the tabs (and their permissions) live in pages/DeviceManagement/hubs/.
+      { label: 'Checkouts',         icon: '📤', path: '/device-management/checkouts', requireDeviceManagementOrTech: true },
+      { label: 'Carts',             icon: '🛒', path: '/device-management/carts',     requireDeviceManagement: true },
+      {
+        label: 'Repairs & Billing', icon: '🛠️', path: '/device-management/repairs',   requireDeviceManagement: true,
+        // Incident / repair ticket / invoice detail pages keep their own URLs outside the hub.
+        alsoActiveFor: ['/incidents', '/device-management/repair-tickets', '/device-management/invoices'],
+      },
+      { label: 'Tools & Reports',   icon: '🧰', path: '/device-management/tools',     requireDeviceManagementOrAdmin: true },
     ],
   },
   {
@@ -138,7 +148,7 @@ const NAV_SECTIONS: NavSection[] = [
       { label: 'DOT Physicals',    icon: '📄', path: '/transportation/dot-physicals',    requireTransportationLevel: 2 },
       { label: "Driver's Licenses", icon: '🪪', path: '/transportation/driver-licenses', requireTransportationLevel: 2 },
       { label: 'MVR Records',      icon: '📝', path: '/transportation/mvr-records',      requireTransportationLevel: 2 },
-      { label: 'Reports',          icon: '📊', path: '/transportation/reports',          requireTransportationLevel: 2 },
+      { label: 'Fuel Reports',     icon: '📊', path: '/transportation/reports',          requireTransportationLevel: 2 },
       { label: 'Settings', icon: '⚙️', path: '/transportation/settings', requireTransportationLevel: 3 },
     ],
   },
@@ -184,11 +194,20 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
   const { data: badgeCounts } = useRequestBadges();
   const markVisited = useMarkSectionVisited();
 
+  // Mirror the Requests-nav unread total onto the installed PWA's app icon.
+  // Skipped while the counts are still loading so the badge isn't cleared mid-load.
+  useEffect(() => {
+    if (!badgeCounts) return;
+    updateAppBadge(Object.values(badgeCounts).reduce((sum, n) => sum + n, 0));
+  }, [badgeCounts]);
+
   const isItemVisible = (item: NavItem) =>
     (!item.adminOnly || isAdmin) &&
     (!item.requireTech || hasTechAccess) &&
     (!item.requireDeviceManagement || canAccessDeviceManagement) &&
     (!item.requireDeviceManagementElevated || canAccessDeviceManagementElevated) &&
+    (!item.requireDeviceManagementOrTech || canAccessDeviceManagement || hasTechAccess) &&
+    (!item.requireDeviceManagementOrAdmin || canAccessDeviceManagement || isAdmin) &&
     (!item.requireDashboardAccess || canAccessDeviceManagementDashboard) &&
     (!item.requireFieldTripApprover || hasFieldTripApproverAccess) &&
     (!item.staffOnly || isStaff) &&
@@ -235,7 +254,10 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
   const [openGroup, setOpenGroup] = useState<string | null>(() => {
     for (const section of NAV_SECTIONS) {
       if (!section.title) continue;
-      if (section.items.some(item => item.path && location.pathname.startsWith(item.path))) {
+      if (section.items.some(item =>
+        (item.path && location.pathname.startsWith(item.path)) ||
+        item.alsoActiveFor?.some(p => location.pathname.startsWith(p)),
+      )) {
         return section.title;
       }
     }
@@ -251,6 +273,8 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
     } catch {
       // Ignore — cookies are cleared server-side; we still need to clear local state.
     }
+    // Don't leave this user's count on the app icon of a shared device.
+    updateAppBadge(0);
     clearAuth();
     navigate('/login');
   };

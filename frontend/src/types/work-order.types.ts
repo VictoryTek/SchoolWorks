@@ -60,12 +60,77 @@ export interface WorkOrderSummary {
   officeLocation: { id: string; name: string } | null;
   room: { id: string; name: string } | null;
   departmentLocation: { id: string; name: string } | null;
+  group: WorkOrderGroupRef | null;
   createdAt: string;
   updatedAt: string;
   notInInventory: boolean;
   description: string;
   _count?: { comments: number };
   hasUnreadComments: boolean;
+  /** The viewer sent an input request on this work order that nobody has answered yet. */
+  hasOutgoingInputRequest: boolean;
+}
+
+// ── Work order groups: named bundles of related work orders ──────────────────
+
+export type WorkOrderGroupType = 'CATEGORY' | 'SUBMITTER' | 'MANUAL';
+
+export interface WorkOrderGroupRef {
+  id: string;
+  name: string;
+  groupType: WorkOrderGroupType;
+}
+
+/** A member as the groups endpoints return it (only members the viewer may see). */
+export interface WorkOrderGroupMember {
+  id: string;
+  groupId: string | null;
+  workOrderNumber: string;
+  status: WorkOrderStatus;
+  priority: WorkOrderPriority;
+  department: WorkOrderDepartment;
+  description: string;
+  officeLocation: { id: string; name: string } | null;
+  reportedBy: WorkOrderUser;
+  workOrderCategory: { id: string; name: string } | null;
+}
+
+export interface WorkOrderGroup extends WorkOrderGroupRef {
+  fiscalYear: string;
+  createdById: string;
+  createdBy: WorkOrderUser;
+  officeLocation: { id: string; name: string } | null;
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
+  /** Counts cover the full membership; `tickets` only what the viewer may see. */
+  memberCount: number;
+  statusCounts: Partial<Record<WorkOrderStatus, number>>;
+  tickets: WorkOrderGroupMember[];
+}
+
+export interface CreateWorkOrderGroupDto {
+  name: string;
+  groupType: WorkOrderGroupType;
+  ticketIds: string[];
+}
+
+export interface GroupStatusDto {
+  status: WorkOrderStatus;
+  notes: string;
+  notifySubmitter?: boolean;
+}
+
+export interface GroupMoveResult {
+  group: WorkOrderGroup;
+  /** How many of the selected work orders were already in another group. */
+  moved: number;
+}
+
+export interface GroupStatusResult {
+  group: WorkOrderGroup;
+  changed: number;
+  skipped: number;
 }
 
 export interface WorkOrderComment {
@@ -79,6 +144,8 @@ export interface WorkOrderComment {
   updatedAt: string;
   /** Non-null once the author has edited the body. */
   editedAt: string | null;
+  /** True when this comment was the action that answered a round of an input request. */
+  isInputRequestResponse: boolean;
   author: WorkOrderUser;
 }
 
@@ -89,6 +156,7 @@ export interface WorkOrderStatusHistoryEntry {
   changedAt: string;
   notes: string | null;
   notesEditedAt: string | null;
+  isInputRequestResponse: boolean;
   changedBy: WorkOrderUser;
 }
 
@@ -99,6 +167,7 @@ export interface WorkOrderPriorityHistoryEntry {
   changedAt: string;
   notes: string | null;
   notesEditedAt: string | null;
+  isInputRequestResponse: boolean;
   changedBy: WorkOrderUser;
 }
 
@@ -106,7 +175,13 @@ export interface WorkOrderInputRequestSummary {
   id: string;
   message: string | null;
   createdAt: string;
+  /** First time the person answered (never reset): "has answered at least once". */
   respondedAt: string | null;
+  /** Set while they have clicked Respond for the CURRENT round; null means the work order is locked for them. */
+  acknowledgedAt: string | null;
+  /** Declined requests (and their reason) appear on the work order detail only. */
+  declinedAt?: string | null;
+  declineReason?: string | null;
   requestedBy: WorkOrderUser;
   requestedOf: WorkOrderUser;
 }
@@ -178,6 +253,15 @@ export interface UpdateWorkOrderDto {
   departmentLocationId?: string | null;
 }
 
+// Reporter-only edit (PUT /work-orders/:id/details). Omitted = untouched, null = clear.
+export interface UpdateWorkOrderDetailsDto {
+  officeLocationId?: string | null;
+  roomId?: string | null;
+  departmentLocationId?: string | null;
+  category?: string | null;
+  categoryId?: string | null;
+}
+
 export interface UpdatePriorityDto {
   priority: WorkOrderPriority;
   notes?: string;
@@ -196,6 +280,8 @@ export interface WorkOrderQuery {
   assignedToId?: string;
   reportedById?: string;
   fiscalYear?: string;
+  groupId?: string;
+  ungroupedOnly?: boolean;
   search?: string;
   sortBy?: WorkOrderSortField;
   sortOrder?: 'asc' | 'desc';

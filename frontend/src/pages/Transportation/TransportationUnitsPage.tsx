@@ -44,6 +44,7 @@ import { PageBackButton } from '@/components/layout/PageBackButton';
 import { ResponsiveTable } from '@/components/responsive/ResponsiveTable';
 import type { Column } from '@/components/responsive/ResponsiveTable';
 import { useIsMobile } from '@/hooks/useResponsive';
+import { ClearFiltersButton } from '@/components/common/ClearFiltersButton';
 import { useAuthStore } from '@/store/authStore';
 import { transportationUnitApi } from '@/services/transportation.service';
 import {
@@ -107,6 +108,12 @@ export default function TransportationUnitsPage() {
   const activeOnly  = filters.activeOnly === '1';
   const page        = Number(filters.page) || 0;
   const rowsPerPage = Number(filters.rows) || 25;
+
+  // "All" status counts as an active filter because the default is "Active Only".
+  const filtersActive = !!search || !!typeFilter || !!fuelFilter || !activeOnly;
+  const clearFilters = () => {
+    setFilters({ search: '', type: '', fuel: '', activeOnly: '1', page: '0' });
+  };
 
   // Dialog
   const [dialogOpen, setDialogOpen]   = useState(false);
@@ -391,6 +398,11 @@ export default function TransportationUnitsPage() {
               </Select>
             </FormControl>
           </Grid>
+          {filtersActive && (
+            <Grid size={{ xs: 6, sm: 2 }}>
+              <ClearFiltersButton active={filtersActive} onClear={clearFilters} />
+            </Grid>
+          )}
         </Grid>
       </Paper>
 

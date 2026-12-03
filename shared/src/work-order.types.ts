@@ -93,6 +93,8 @@ export interface WorkOrderComment {
   workOrderId: string;
   body: string;
   isInternal: boolean;
+  /** True when this comment was the action that answered a round of an input request. */
+  isInputRequestResponse: boolean;
   createdAt: string;
   updatedAt: string;
   author: WorkOrderUser;
@@ -104,6 +106,8 @@ export interface WorkOrderStatusHistory {
   toStatus: WorkOrderStatus;
   changedAt: string;
   notes: string | null;
+  /** True when this status change answered a round of an input request. */
+  isInputRequestResponse: boolean;
   changedBy: WorkOrderUser;
 }
 
@@ -121,19 +125,89 @@ export interface WorkOrderSummary {
   officeLocation: WorkOrderLocation | null;
   room: WorkOrderRoom | null;
   departmentLocation: WorkOrderLocation | null;
+  group: WorkOrderGroupRef | null;
   createdAt: string;
   updatedAt: string;
   notInInventory: boolean;
   description: string;
   _count?: { comments: number };
   hasUnreadComments: boolean;
+  /** The viewer sent an input request on this work order that nobody has answered yet. */
+  hasOutgoingInputRequest: boolean;
+}
+
+// ── Work order groups: named bundles of related work orders ──────────────────
+
+export type WorkOrderGroupType = 'CATEGORY' | 'SUBMITTER' | 'MANUAL';
+
+export interface WorkOrderGroupRef {
+  id: string;
+  name: string;
+  groupType: WorkOrderGroupType;
+}
+
+/** A member as the groups endpoints return it (only members the viewer may see). */
+export interface WorkOrderGroupMember {
+  id: string;
+  groupId: string | null;
+  workOrderNumber: string;
+  status: WorkOrderStatus;
+  priority: WorkOrderPriority;
+  department: WorkOrderDepartment;
+  description: string;
+  officeLocation: WorkOrderLocation | null;
+  reportedBy: WorkOrderUser;
+  workOrderCategory: { id: string; name: string } | null;
+}
+
+export interface WorkOrderGroup extends WorkOrderGroupRef {
+  fiscalYear: string;
+  createdById: string;
+  createdBy: WorkOrderUser;
+  officeLocation: WorkOrderLocation | null;
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
+  /** Counts cover the full membership; `tickets` only what the viewer may see. */
+  memberCount: number;
+  statusCounts: Partial<Record<WorkOrderStatus, number>>;
+  tickets: WorkOrderGroupMember[];
+}
+
+export interface CreateWorkOrderGroupDto {
+  name: string;
+  groupType: WorkOrderGroupType;
+  ticketIds: string[];
+}
+
+export interface GroupStatusDto {
+  status: WorkOrderStatus;
+  notes: string;
+  notifySubmitter?: boolean;
+}
+
+export interface GroupMoveResult {
+  group: WorkOrderGroup;
+  moved: number;
+}
+
+export interface GroupStatusResult {
+  group: WorkOrderGroup;
+  changed: number;
+  skipped: number;
 }
 
 export interface WorkOrderInputRequestSummary {
   id: string;
   message: string | null;
   createdAt: string;
+  /** First time the person answered (never reset): "has answered at least once". */
   respondedAt: string | null;
+  /** Set while they have clicked Respond for the CURRENT round; null means locked for them. */
+  acknowledgedAt: string | null;
+  /** Declined requests (and their reason) appear on the work order detail only. */
+  declinedAt?: string | null;
+  declineReason?: string | null;
   requestedBy: WorkOrderUser;
   requestedOf: WorkOrderUser;
 }
@@ -216,6 +290,8 @@ export interface WorkOrderQuery {
   assignedToId?: string;
   reportedById?: string;
   fiscalYear?: string;
+  groupId?: string;
+  ungroupedOnly?: boolean;
   search?: string;
   sortBy?: WorkOrderSortField;
   sortOrder?: 'asc' | 'desc';

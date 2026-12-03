@@ -13,7 +13,7 @@ import { AuthRequest } from '../middleware/auth';
 import { WorkOrderService, WorkOrderListResponse } from '../services/work-orders.service';
 import { handleControllerError } from '../utils/errorHandler';
 import { prisma } from '../lib/prisma';
-import { isCountyWideMaintenance, isSchoolMaintenanceWorker, isMaintenanceDirector, isDirectorOfSchools } from '../utils/groupAuth';
+import { getMaintenanceRole } from '../utils/groupAuth';
 import {
   WorkOrderQuerySchema,
   CreateWorkOrderSchema,
@@ -24,8 +24,15 @@ import {
   UpdateCommentSchema,
   UpdateHistoryNotesSchema,
   UpdateDescriptionSchema,
+  UpdateWorkOrderDetailsSchema,
+  TicketGroupQuerySchema,
+  CreateTicketGroupSchema,
+  RenameTicketGroupSchema,
+  AddGroupTicketsSchema,
+  GroupStatusSchema,
   UpdatePrioritySchema,
   RequestInputSchema,
+  DeclineInputRequestSchema,
   QuickFixSchema,
 } from '../validators/work-orders.validators';
 
@@ -56,17 +63,9 @@ function mapInputRequest<T extends { ticketId: string }>(request: T): Omit<T, 't
   return { ...rest, workOrderId: ticketId };
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function getMaintenanceRole(groups: string[]): 'district_wide' | 'county_wide' | 'school_only' | 'director' | undefined {
-  // Director of Schools sees every work order — checked first since it is a superset of the maintenance scopes
-  if (isDirectorOfSchools(groups)) return 'district_wide';
-  if (isCountyWideMaintenance(groups)) return 'county_wide';
-  if (isSchoolMaintenanceWorker(groups)) return 'school_only';
-  if (isMaintenanceDirector(groups)) return 'director';
-  return undefined;
+// Same rename for the work orders nested in a group: ticketNumber → workOrderNumber
+function mapGroup<G extends { tickets: Array<{ ticketNumber: string }> }>(group: G) {
+  return { ...group, tickets: group.tickets.map((t) => mapTicket(t)) };
 }
 
 // ---------------------------------------------------------------------------
@@ -115,6 +114,22 @@ export const getWorkOrderById = async (req: AuthRequest, res: Response): Promise
 
     const ticket = await service.getWorkOrderById(req.params.id as string, userId, permLevel, includeInternal, maintenanceRole);
     res.json(mapTicket(ticket));
+  } catch (error) {
+    handleControllerError(error, res);
+  }
+};
+
+/**
+ * GET /api/work-orders/by-number/:number
+ */
+export const resolveWorkOrderNumber = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId    = req.user!.id;
+    const permLevel = req.user!.permLevel ?? 1;
+    const maintenanceRole = getMaintenanceRole(req.user!.groups ?? []);
+
+    const result = await service.resolveWorkOrderNumber(req.params.number as string, userId, permLevel, maintenanceRole);
+    res.json(result);
   } catch (error) {
     handleControllerError(error, res);
   }
@@ -265,8 +280,9 @@ export const addComment = async (req: AuthRequest, res: Response): Promise<void>
     const data      = AddCommentSchema.parse(req.body);
     const userId    = req.user!.id;
     const permLevel = req.user!.permLevel ?? 1;
+    const maintenanceRole = getMaintenanceRole(req.user!.groups ?? []);
 
-    const comment = await service.addComment(req.params.id as string, data, userId, permLevel);
+    const comment = await service.addComment(req.params.id as string, data, userId, permLevel, maintenanceRole);
     res.status(201).json(comment);
   } catch (error) {
     handleControllerError(error, res);
@@ -364,6 +380,162 @@ export const updateDescription = async (req: AuthRequest, res: Response): Promis
 };
 
 /**
+ * PUT /api/work-orders/:id/details
+ */
+export const updateWorkOrderDetails = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const data      = UpdateWorkOrderDetailsSchema.parse(req.body);
+    const userId    = req.user!.id;
+    const permLevel = req.user!.permLevel ?? 1;
+    const maintenanceRole = getMaintenanceRole(req.user!.groups ?? []);
+
+    const ticket = await service.updateWorkOrderDetails(req.params.id as string, data, userId, permLevel, maintenanceRole);
+    res.json(mapTicket(ticket));
+  } catch (error) {
+    handleControllerError(error, res);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Work order groups
+// ---------------------------------------------------------------------------
+
+/**
+ * GET /api/work-orders/groups
+ */
+export const getTicketGroups = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const query     = TicketGroupQuerySchema.parse(req.query);
+    const userId    = req.user!.id;
+    const permLevel = req.user!.permLevel ?? 1;
+    const maintenanceRole = getMaintenanceRole(req.user!.groups ?? []);
+
+    const groups = await service.listTicketGroups(query.includeClosed ?? false, userId, permLevel, maintenanceRole);
+    res.json(groups.map(mapGroup));
+  } catch (error) {
+    handleControllerError(error, res);
+  }
+};
+
+/**
+ * POST /api/work-orders/groups
+ */
+export const createTicketGroup = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const data      = CreateTicketGroupSchema.parse(req.body);
+    const userId    = req.user!.id;
+    const permLevel = req.user!.permLevel ?? 1;
+    const maintenanceRole = getMaintenanceRole(req.user!.groups ?? []);
+
+    const result = await service.createTicketGroup(data, userId, permLevel, maintenanceRole);
+    res.status(201).json({ group: mapGroup(result.group), moved: result.moved });
+  } catch (error) {
+    handleControllerError(error, res);
+  }
+};
+
+/**
+ * GET /api/work-orders/groups/:groupId
+ */
+export const getTicketGroup = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId    = req.user!.id;
+    const permLevel = req.user!.permLevel ?? 1;
+    const maintenanceRole = getMaintenanceRole(req.user!.groups ?? []);
+
+    const group = await service.getTicketGroup(req.params.groupId as string, userId, permLevel, maintenanceRole);
+    res.json(mapGroup(group));
+  } catch (error) {
+    handleControllerError(error, res);
+  }
+};
+
+/**
+ * PUT /api/work-orders/groups/:groupId   (rename)
+ */
+export const renameTicketGroup = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const data      = RenameTicketGroupSchema.parse(req.body);
+    const userId    = req.user!.id;
+    const permLevel = req.user!.permLevel ?? 1;
+    const maintenanceRole = getMaintenanceRole(req.user!.groups ?? []);
+
+    const group = await service.renameTicketGroup(req.params.groupId as string, data.name, userId, permLevel, maintenanceRole);
+    res.json(mapGroup(group));
+  } catch (error) {
+    handleControllerError(error, res);
+  }
+};
+
+/**
+ * POST /api/work-orders/groups/:groupId/tickets
+ */
+export const addGroupTickets = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const data      = AddGroupTicketsSchema.parse(req.body);
+    const userId    = req.user!.id;
+    const permLevel = req.user!.permLevel ?? 1;
+    const maintenanceRole = getMaintenanceRole(req.user!.groups ?? []);
+
+    const result = await service.addTicketsToGroup(req.params.groupId as string, data, userId, permLevel, maintenanceRole);
+    res.json({ group: mapGroup(result.group), moved: result.moved });
+  } catch (error) {
+    handleControllerError(error, res);
+  }
+};
+
+/**
+ * DELETE /api/work-orders/groups/:groupId/tickets/:ticketId
+ */
+export const removeGroupTicket = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId    = req.user!.id;
+    const permLevel = req.user!.permLevel ?? 1;
+    const maintenanceRole = getMaintenanceRole(req.user!.groups ?? []);
+
+    const result = await service.removeTicketFromGroup(
+      req.params.groupId as string, req.params.ticketId as string, userId, permLevel, maintenanceRole,
+    );
+    res.json(result);
+  } catch (error) {
+    handleControllerError(error, res);
+  }
+};
+
+/**
+ * PUT /api/work-orders/groups/:groupId/status
+ */
+export const setGroupStatus = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const data      = GroupStatusSchema.parse(req.body);
+    const userId    = req.user!.id;
+    const permLevel = req.user!.permLevel ?? 1;
+    const maintenanceRole = getMaintenanceRole(req.user!.groups ?? []);
+
+    const result = await service.setTicketGroupStatus(req.params.groupId as string, data, userId, permLevel, maintenanceRole);
+    res.json({ group: mapGroup(result.group), changed: result.changed, skipped: result.skipped });
+  } catch (error) {
+    handleControllerError(error, res);
+  }
+};
+
+/**
+ * DELETE /api/work-orders/groups/:groupId   (disband)
+ */
+export const disbandTicketGroup = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId    = req.user!.id;
+    const permLevel = req.user!.permLevel ?? 1;
+    const maintenanceRole = getMaintenanceRole(req.user!.groups ?? []);
+
+    await service.disbandTicketGroup(req.params.groupId as string, userId, permLevel, maintenanceRole);
+    res.status(204).send();
+  } catch (error) {
+    handleControllerError(error, res);
+  }
+};
+
+/**
  * GET /api/work-orders/input-requests/mine
  */
 export const getMyInputRequests = async (req: AuthRequest, res: Response): Promise<void> => {
@@ -403,6 +575,49 @@ export const dismissInputRequest = async (req: AuthRequest, res: Response): Prom
     const userId = req.user!.id;
 
     const request = await service.dismissInputRequest(req.params.requestId as string, userId);
+    res.json(mapInputRequest(request));
+  } catch (error) {
+    handleControllerError(error, res);
+  }
+};
+
+/**
+ * POST /api/work-orders/:id/input-requests/:requestId/acknowledge   ("Respond": unlocks, submits nothing)
+ */
+export const acknowledgeInputRequest = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId = req.user!.id;
+
+    const request = await service.acknowledgeInputRequest(req.params.id as string, req.params.requestId as string, userId);
+    res.json(mapInputRequest(request));
+  } catch (error) {
+    handleControllerError(error, res);
+  }
+};
+
+/**
+ * POST /api/work-orders/:id/input-requests/:requestId/decline   (body: { reason })
+ */
+export const declineInputRequest = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const data   = DeclineInputRequestSchema.parse(req.body);
+    const userId = req.user!.id;
+
+    const request = await service.declineInputRequest(req.params.id as string, req.params.requestId as string, data, userId);
+    res.json(mapInputRequest(request));
+  } catch (error) {
+    handleControllerError(error, res);
+  }
+};
+
+/**
+ * POST /api/work-orders/:id/input-requests/:requestId/cancel
+ */
+export const cancelInputRequest = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId = req.user!.id;
+
+    const request = await service.cancelInputRequest(req.params.id as string, req.params.requestId as string, userId);
     res.json(mapInputRequest(request));
   } catch (error) {
     handleControllerError(error, res);

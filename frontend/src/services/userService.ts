@@ -31,6 +31,20 @@ export interface UserSearchResult {
   employeeId?: string | null;
 }
 
+/** Display-only user shape from GET /users/directory (no role, entraId, isActive or timestamps). */
+export interface UserDirectoryItem {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  displayName: string | null;
+  email: string;
+  jobTitle: string | null;
+  department: string | null;
+  officeLocation: string | null;
+  gradeLevel: string | null;
+  employeeId: string | null;
+}
+
 export interface PaginatedResponse<T> {
   users: T[];
   pagination: {
@@ -100,6 +114,20 @@ class UserService {
     if (staffOnly) params.append('staffOnly', 'true');
     if (workOrderDepartment) params.append('workOrderDepartment', workOrderDepartment);
     const response = await api.get(`/users/search?${params}`);
+    return response.data;
+  }
+
+  // Paginated user directory (accessible to Device Management users — not admin-only)
+  async getUserDirectory(params: {
+    page: number;
+    limit: number;
+    search?: string;
+    accountType?: 'student' | 'staff';
+  }): Promise<PaginatedResponse<UserDirectoryItem>> {
+    const q = new URLSearchParams({ page: String(params.page), limit: String(params.limit) });
+    if (params.search) q.append('search', params.search);
+    if (params.accountType) q.append('accountType', params.accountType);
+    const response = await api.get(`/users/directory?${q}`);
     return response.data;
   }
 

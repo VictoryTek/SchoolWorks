@@ -1,0 +1,16 @@
+export type {
+  DashboardCardId,
+  DashboardCardLayout,
+  DashboardCount,
+  DashboardDetailGroup,
+  DashboardDetailRow,
+  DashboardLayoutDto,
+  DashboardSummaryDto,
+  InventorySummary,
+  PurchaseOrdersSummary,
+  ReferenceDataSummary,
+  RoomsSummary,
+  SupervisorsSummary,
+  UsersSummary,
+  WorkOrdersSummary,
+} from '@mgspe/shared-types';

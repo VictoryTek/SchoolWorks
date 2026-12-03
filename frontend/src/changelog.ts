@@ -12,6 +12,86 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.0.0',
+    highlights: [
+      {
+        icon: '📊',
+        title: 'A clearer Reports page',
+        body: 'Reports now has three tabs — Overview, Work Orders and Device Incidents. Pick a period (This month, Last 30 days, This school year, or your own dates) and a school, and see how it compares with the period before, a weekly chart of work orders opened versus closed, what needs attention, and how old the backlog is. Every number follows one set of definitions (listed at the bottom of the page), the whole last day you choose is included, and the tables export to CSV files that open cleanly in Excel.',
+      },
+      {
+        icon: '⛽',
+        title: 'Fuel Reports: usage, spend and supply',
+        body: 'The Transportation fuel report is now a page with three tabs — Overview, Tanks & supply and Units & drivers. Choose a period (This month, Last month, Last 30 days, This school year or your own dates) instead of typing a month, and see gallons and spend against the period before, a weekly chart, how fast gasoline is being used against the monthly limit, every tank\'s level with an estimate of when it runs out, estimated miles per gallon for each unit (with units far below their peers flagged), and a list of what needs fixing — a low tank, an odometer reading that went down, a fill-up with no cost. Diesel and gasoline are now shown separately, and each table exports to CSV.',
+      },
+      {
+        icon: '🧩',
+        title: 'A home page you can arrange',
+        body: 'Each card on the home page now shows a few live numbers for its area — work orders open, long-term and closed in the last 30 days, purchase orders by stage, inventory and more — limited to what you are allowed to see. Hover a card (or tap the "…" button on a touch screen) to drag it somewhere else or make it up to three columns wide and three rows tall. Your layout is saved to your account, and "Reset layout" puts it back.',
+      },
+      {
+        icon: '✅',
+        title: 'A personal To-Do list',
+        body: 'Tech Assistants and site administrators now have a To-Do card on the home page. Add your own items, pin or snooze them, and use the new "Add to To-Do" button on a work order, purchase order, field trip, transportation request or incident to keep track of it. A reminder email lists what is due or overdue (administrators control it under Admin Jobs).',
+      },
+      {
+        icon: '💬',
+        title: 'Asking for input on a work order works properly',
+        body: 'When someone asks you for input, the work order is read-only for you until you click Respond. Your comment, status or priority change, assignment, or a further request for input then counts as your answer, is highlighted green as "Requested Input", and the work order locks again. You can Decline with a reason, and the person who asked can Cancel a request nobody has answered. While they wait, the asker sees that work order in green in their list.',
+      },
+      {
+        icon: '🗂️',
+        title: 'Group related work orders',
+        body: 'If you can change a work order\'s status, you can now bundle related work orders into a group — for example the same fault in several rooms. Add or remove work orders, rename the group, change the status of every work order in it at once (closing asks for the Actions Taken once), or disband it. Grouped work orders can be hidden from the main list, and each one shows its group.',
+      },
+      {
+        icon: '🛠️',
+        title: 'Fix a work order after you submit it',
+        body: 'The person who submitted a work order can correct its school, room, department or program, and category until it is closed. If nobody has reassigned it by hand, it moves to the right school\'s worker and a note is added to the work order. Work order numbers written in comments are now links, there is a copy button beside the number at the top, and a new "Notify" switch on a comment emails the submitter and anyone who was asked for input (not for internal comments).',
+      },
+      {
+        icon: '💻',
+        title: 'Device Management is easier to get around',
+        body: 'The Device Management menu goes from 16 entries to 5 — Dashboard, Checkouts, Carts, Repairs & Billing, and Tools & Reports — with the old pages as tabs, and old links still work. The dashboard has new charts for damage over time, by type, model and grade, severity, checkout activity and invoice recovery. The Checkouts page has a Users tab, so you can look up anyone even when they have no device out, and the user page is tidier (grade now reads "Grade 5").',
+      },
+      {
+        icon: '🔌',
+        title: 'Incidents and chargers',
+        body: 'Incident reports can be edited from their detail page. There is a new "Not user-caused" intent (a repair ticket but no invoice, and it does not count toward the three-incident notice) and a new "Broken Hinge" damage type, and creating an incident from Checkouts now also files a closed Quick Fix work order so the work is on record. Replacing a charger now asks whether the old one was Broken or Lost; it stays on the user\'s history, can\'t be scanned out again, and Lost opens the invoice form right away.',
+      },
+    ],
+    changes: [
+      'Reports: new Overview, Work Orders and Device Incidents tabs; presets for This month, Last 30 days and This school year plus custom dates; a school filter and a department filter (which applies to work orders only); the tab and filters are kept in the address so a link reopens the same view.',
+      'Reports: "Closed" now means closed during the period, including work created earlier; the whole end date is included; a start date after the end date is refused. Active backlog (open, in progress, on hold) is counted the same everywhere, with long-term work shown separately. Resolution time shows the median and the average. A missing average or cost shows as a dash instead of 0, and the average estimated cost only counts incidents that have an estimate.',
+      'Reports: each card compares with the equal-length period just before it (for This school year, the same dates last year); the school year follows the fiscal year dates set by an administrator, or July 1 to June 30 when none are set. Needs attention, backlog age, a school comparison table, a last-updated time and a Refresh button are included, and each table has an Export CSV button whose file starts with the period, school and department it covers.',
+      'Fuel Reports (Transportation, level 2 and above): the page has Overview, Tanks & supply and Units & drivers tabs and a period picker (This month, Last month, Last 30 days, This school year, custom dates) that is kept in the address. Every total shows its change from the equal-length period before (for This month, the same days of last month).',
+      'Fuel Reports: the old total added every fuel together and counted liters as gallons; gallons are now split into diesel, gasoline and other (liters are converted, electric kWh is shown separately), and trip fill-ups made at outside stations are shown on their own. Fuel spend counts only costs that were entered and says how many fill-ups have one; price per gallon uses only those. A weekly chart compares the period with the one before it.',
+      'Fuel Reports: a gas-limit card shows gasoline used this month against the limit set in Transportation Settings, with a projection for the month. Tanks show their live level, how many days of fuel are left at the last 30 days\' use and the date they would run out, the last delivery, and the deliveries made in the period with their price per gallon.',
+      'Fuel Reports: miles per gallon is estimated from the odometer readings on consecutive fill-ups (it assumes each fill-up fills the tank, so treat it as a guide), per unit and for diesel and gasoline fleet-wide. A unit is flagged only when it has at least 3 measured stretches and at least 3 peers of the same type and fuel, and is more than 25% below their median.',
+      'Fuel Reports: a "Needs attention" list and Units & drivers data checks point out low tanks, units with unusually low mpg, odometer readings that went down, fill-ups with no cost, and active units not fueled in 30 days. Each table has an Export CSV button whose file starts with the period it covers, and a "How these numbers are defined" section lists every rule.',
+      'The Transportation dashboard card is now labelled "Gas Gallons This Month" because it only ever counted gasoline; the menu entry and the dashboard button read "Fuel Reports", and the button is shown only to people who can open the page.',
+      'Home page: card numbers match the Work Orders and Purchase Orders lists for the same person. Users, Supervisors, Rooms and Reference Data numbers are shown to administrators only, and Inventory numbers to people who can open Inventory. If one card\'s numbers can\'t load, the others still do.',
+      'Home page: cards can be resized (1 to 3 columns wide, 1 to 3 rows tall; the Field Trip calendar is at least 2 rows tall), reordered by dragging, and the layout is saved per person and follows you to any computer. The To-Do card grows one row at a time only when its list needs the room.',
+      'To-Do: items have a priority, colour, due date, notes, pin and snooze, with Open, Snoozed and Done tabs; "Add to To-Do" appears on work order, purchase order, field trip, transportation request and incident pages.',
+      'Work order input requests: an asked person\'s read-only view, the Respond button, repeating rounds, green "Requested Input" marks on comments, status changes and priority changes, Decline (with a reason) and Cancel, and the green row for the asker are all new. Being asked for input now gives you read access and the ability to comment, but not to change the status or priority unless you already had access to that work order.',
+      'Work order comments: only people who can see a work order can comment on it. Previously any staff member could comment on a work order if they knew its address.',
+      'Work order groups: create from the list with Group tickets, add and remove work orders, rename, change the status of the whole group, close or disband it. A work order that is waiting on someone\'s input blocks a group status change and is named in the message.',
+      'Work order author edit: school, room, department or program and category can be corrected by the person who submitted it, until it is closed. A work order that is still with the worker it was automatically assigned to moves to the new school\'s worker, with a note on the work order; one that was assigned by hand stays where it is.',
+      'Work order numbers (such as TECH-2026-0042) typed in a comment, description or note become links to that work order, and a copy button next to the number copies it. A link to a work order number you can\'t see shows a "not found" page.',
+      'The "Notify" switch on a comment has a help icon that explains who is emailed.',
+      'Device Management: 15 pages are grouped into 4 hubs (Checkouts, Carts, Repairs & Billing, Tools & Reports) with tabs; the old addresses redirect to the right tab.',
+      'Device Management dashboard: a new set of widgets for damage incidents, damage by type, top damaged models, damage by grade, severity mix, checkout activity and invoice recovery.',
+      'Checkouts: a Users tab lists everyone for lookup, and the user page has icons and shows the grade as a readable label.',
+      'Incidents: details can be edited after the fact (damage date, intent, damage type, severity, estimated cost, description), and the estimated cost is shown on the page. "Not user-caused" and "Broken Hinge" were added. Creating an incident from Active Checkouts files a closed Quick Fix work order (category Hardware Issue) with the incident\'s details.',
+      'Chargers: replacing a charger requires a reason, Broken or Lost, and optional notes. The replaced charger appears on the user\'s checkout history with a red "Lost" or amber "Broken" chip, and its serial number can no longer be assigned. Choosing Lost opens the invoice form for it as soon as the replacement is saved; choosing a reason moves the cursor to the new serial field.',
+      'Bulk Checkout no longer asks for a charger scan for a person who still holds a charger that carries over to the new device.',
+      'Field trips: the overnight question defaults to "No" and the Trip End Date appears only when you answer "Yes". On a date that has reached the district bus limit, the acknowledgement that you are arranging your own transportation now appears on the first step, as intended, and the final step explains where to find it. Dates at the end of a month are now counted correctly on the calendar.',
+      'Inventory: every field on the item\'s Details tab has a small copy button that appears when you point at it.',
+      'Installed app: the icon on the taskbar, dock or home screen shows your unread request count.',
+      'A "Clear Filters" button appears on pages with filters whenever a filter is set, and returns each page to its own defaults.',
+    ],
+  },
+  {
     version: '1.9.11',
     highlights: [
       {

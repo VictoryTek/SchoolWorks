@@ -85,15 +85,24 @@ interface CrudTableProps {
   empty: boolean;
   /** Mobile card view — rendered instead of table on small screens */
   mobileContent?: React.ReactNode;
+  /** For filters held outside the shell (e.g. Rooms' location/type selects). */
+  extraFiltersActive?: boolean;
+  onClearExtraFilters?: () => void;
 }
 
 function CrudTableShell({
   title, description, loading, error, searchValue, onSearchChange,
   showInactive, onShowInactiveChange, onAddClick, addLabel = '+ Add',
-  children, headers, empty, mobileContent,
+  children, headers, empty, mobileContent, extraFiltersActive, onClearExtraFilters,
 }: CrudTableProps) {
   const isMobile = useIsMobile();
   const searchRef = useAutoFocusSearch();
+  const filtersActive = !!searchValue || !!showInactive || !!extraFiltersActive;
+  const clearFilters = () => {
+    onSearchChange('');
+    onShowInactiveChange?.(false);
+    onClearExtraFilters?.();
+  };
   return (
     <>
       <div className="page-header">
@@ -119,6 +128,11 @@ function CrudTableShell({
               <input type="checkbox" checked={showInactive ?? false} onChange={(e) => onShowInactiveChange(e.target.checked)} />
               Show inactive
             </label>
+          )}
+          {filtersActive && (
+            <button onClick={clearFilters} className="btn btn-secondary btn-sm">
+              Clear Filters
+            </button>
           )}
         </div>
       </div>
@@ -1283,6 +1297,8 @@ function RoomsTab() {
         error={isError ? (error?.message ?? 'Failed to load rooms') : null}
         searchValue={search} onSearchChange={setSearch}
         showInactive={showInactive} onShowInactiveChange={setShowInactive}
+        extraFiltersActive={!!locationFilter || !!typeFilter}
+        onClearExtraFilters={() => { setLocationFilter(''); setTypeFilter(''); }}
         onAddClick={() => { setEditingRoom(null); setIsModalOpen(true); }}
         addLabel="+ Add Room"
         headers={['Room', 'Location', 'Type', 'Building', 'Floor', 'Capacity', 'Status', 'Actions']}

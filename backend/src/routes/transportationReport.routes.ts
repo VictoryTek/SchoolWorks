@@ -25,6 +25,15 @@ router.get(
   controller.getMonthlyFuelReport,
 );
 
+// GET /api/transportation/reports/fuel  (the Fuel Reports page: one response for all its tabs)
+// The query is parsed in the controller (Express 5's req.query is read-only), so no validateRequest here.
+router.get(
+  '/fuel',
+  authenticate,
+  requireModule('TRANSPORTATION', 2),
+  controller.getFuelReport,
+);
+
 // GET /api/transportation/reports/fuel-by-unit
 router.get(
   '/fuel-by-unit',

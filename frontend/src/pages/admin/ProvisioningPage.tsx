@@ -57,6 +57,7 @@ import { useUpdateSchedule } from '@/hooks/mutations/useJobMutations';
 import { useJobSchedules } from '@/hooks/queries/useJobSchedules';
 import { useAutoFocusSearch } from '@/hooks/useAutoFocusSearch';
 import { useIsMobile } from '@/hooks/useResponsive';
+import { ClearFiltersButton } from '@/components/common/ClearFiltersButton';
 import { PageBackButton } from '@/components/layout/PageBackButton';
 
 // ---------------------------------------------------------------------------
@@ -1650,6 +1651,17 @@ function AuditLogSection() {
     setPage(1);
   }
 
+  // Also sets the applied search directly so the table updates now, not after
+  // the 300ms debounce on searchInput.
+  const filtersActive = filter !== 'all' || userTypeFilter !== 'ALL' || !!searchInput;
+  function clearFilters() {
+    setFilter('all');
+    setUserTypeFilter('ALL');
+    setSearchInput('');
+    setSearch('');
+    setPage(1);
+  }
+
   function handleLimitChange(newLimit: number) {
     setLimit(newLimit);
     setPage(1);
@@ -1698,15 +1710,18 @@ function AuditLogSection() {
             ))}
           </Stack>
 
-          <TextField
-            inputRef={searchRef}
-            size="small"
-            placeholder="Search by UPN or Employee ID…"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            sx={{ maxWidth: 360 }}
-            slotProps={{ input: { inputProps: { 'aria-label': 'Search audit log' } } }}
-          />
+          <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
+            <TextField
+              inputRef={searchRef}
+              size="small"
+              placeholder="Search by UPN or Employee ID…"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              sx={{ width: { xs: '100%', sm: 360 }, maxWidth: 360 }}
+              slotProps={{ input: { inputProps: { 'aria-label': 'Search audit log' } } }}
+            />
+            <ClearFiltersButton active={filtersActive} onClear={clearFilters} />
+          </Stack>
 
           {isLoading && (
             <Stack spacing={1}>

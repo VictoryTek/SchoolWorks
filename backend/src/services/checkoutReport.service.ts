@@ -12,9 +12,61 @@ export interface DashboardData {
   devicesInRepairAvgDays:  number;
   damageIncidentsThisYear: { month: string; count: number }[];
   outstandingInvoiceTotal: string;
-  topDamagedModels:        { modelName: string; brandName: string | null; incidentCount: number }[];
+  topDamagedModels:        { modelName: string; brandName: string | null; incidentCount: number; deviceCount: number }[];
+  /** Incidents that are not closed (workflowStep set and not CLOSED). */
+  openIncidentsCount:        number;
+  /** Open incidents that will be invoiced (not "Not User-Caused") and have no invoice yet. */
+  incidentsAwaitingInvoice:  number;
+  /** Invoices still owed: draft + sent + collections. */
+  outstandingInvoiceCount:   number;
+  /** Sent / in-collections invoices past their due date. */
+  overdueInvoiceCount:       number;
+  /** Devices returned in the last 30 days. */
+  recentReturnsCount:        number;
+  /** Mean days sent-for-repair → returned for repairs completed this academic year; null when none. */
+  avgRepairTurnaroundDays:   number | null;
+  damageByType:              { type: string; count: number }[];
+  damageBySeverity:          { severity: string; count: number }[];
+  /** Trailing 8 weeks, oldest first; weekStart is the local Monday as YYYY-MM-DD. */
+  checkoutActivity:          { weekStart: string; checkedOut: number; returned: number }[];
+  /** Invoices raised this academic year, split by status (decimal strings). */
+  invoiceRecovery:           { billed: string; collected: string; outstanding: string; waived: string };
   scopeStatus:             'all' | 'scoped' | 'unresolved';
   scopedLocationNames:     string[];
+}
+
+// ---------------------------------------------------------------------------
+// Date helpers (all local time — the server's calendar, like the rest of this file)
+// ---------------------------------------------------------------------------
+
+const ACTIVITY_WEEKS = 8;
+const OUTSTANDING_INVOICE_STATUSES = ['draft', 'sent', 'collections'];
+const OVERDUE_INVOICE_STATUSES     = ['sent', 'collections'];
+const SEVERITY_ORDER               = ['minor', 'moderate', 'severe', 'total_loss'];
+
+/** August 1 of the current academic year (Aug 1 → Jul 31). */
+export function academicYearStart(now: Date = new Date()): Date {
+  return new Date(
+    now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1,
+    7, // August (0-indexed)
+    1,
+  );
+}
+
+function monthKey(year: number, monthIndex: number): string {
+  return `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+}
+
+/** YYYY-MM-DD from the LOCAL date parts. toISOString() converts to UTC first, which shifts a
+ *  local-midnight date onto the previous day under a positive UTC offset. */
+function localDateKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Local Monday 00:00 of the week containing d. */
+function weekStart(d: Date): Date {
+  const daysSinceMonday = (d.getDay() + 6) % 7;
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - daysSinceMonday);
 }
 
 // ---------------------------------------------------------------------------
@@ -63,6 +115,16 @@ const ZERO_DASHBOARD_DATA: DashboardData = {
   damageIncidentsThisYear: [],
   outstandingInvoiceTotal: '0.00',
   topDamagedModels:        [],
+  openIncidentsCount:       0,
+  incidentsAwaitingInvoice: 0,
+  outstandingInvoiceCount:  0,
+  overdueInvoiceCount:      0,
+  recentReturnsCount:       0,
+  avgRepairTurnaroundDays:  null,
+  damageByType:             [],
+  damageBySeverity:         [],
+  checkoutActivity:         [],
+  invoiceRecovery:          { billed: '0.00', collected: '0.00', outstanding: '0.00', waived: '0.00' },
   scopeStatus:             'unresolved',
   scopedLocationNames:     [],
 };
@@ -79,7 +141,25 @@ export async function getDashboard(scope: DashboardScope): Promise<DashboardData
   }
 
   const locationIds = scope.kind === 'scoped' ? scope.locationIds : undefined;
-  const equipmentLocationFilter = locationIds ? { equipment: { officeLocationId: { in: locationIds } } } : {};
+  const equipmentLocationFilter  = locationIds ? { equipment: { officeLocationId: { in: locationIds } } } : {};
+  const invoiceLocationFilter    = locationIds ? { damageIncident: { equipment: { officeLocationId: { in: locationIds } } } } : {};
+  const assignmentLocationFilter = locationIds ? { locationId: { in: locationIds } } : {};
+
+  const now           = new Date();
+  const ayStart       = academicYearStart(now);
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const firstActivityWeek = weekStart(
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() - (ACTIVITY_WEEKS - 1) * 7),
+  );
+
+  // Open = still in the workflow. The legacy incident `status` column is never advanced by the
+  // wizard (workflowStep is the real lifecycle), so it only honours a manual resolve/waive.
+  // The explicit not-null keeps pre-workflow rows out (Prisma's `not` already skips NULL).
+  const openIncidentWhere = {
+    AND:    [{ workflowStep: { not: null } }, { workflowStep: { not: 'CLOSED' } }],
+    status: { notIn: ['resolved', 'waived'] },
+    ...equipmentLocationFilter,
+  };
 
   const [
     activeCheckoutsCount,
@@ -87,12 +167,20 @@ export async function getDashboard(scope: DashboardScope): Promise<DashboardData
     activeRepairs,
     incidents,
     outstanding,
-    topModels,
+    openIncidentsCount,
+    incidentsAwaitingInvoice,
+    outstandingInvoiceCount,
+    overdueInvoiceCount,
+    recentReturnsCount,
+    academicYearInvoices,
+    completedRepairs,
+    checkoutsInWindow,
+    returnsInWindow,
     scopedLocationNames,
   ] = await Promise.all([
     // 1. Active checkouts count
     prisma.deviceAssignment.count({
-      where: { returnedAt: null, ...(locationIds ? { locationId: { in: locationIds } } : {}) },
+      where: { returnedAt: null, ...assignmentLocationFilter },
     }),
 
     // 2. Devices in repair count
@@ -106,84 +194,200 @@ export async function getDashboard(scope: DashboardScope): Promise<DashboardData
       select: { sentForRepairAt: true },
     }),
 
-    // 4. Damage incidents this year
-    (async () => {
-      const now2 = new Date();
-      const academicYearStart = new Date(
-        now2.getMonth() >= 7 ? now2.getFullYear() : now2.getFullYear() - 1,
-        7, // August (0-indexed)
-        1,
-      );
-      return prisma.damageIncident.findMany({
-        where: { reportedAt: { gte: academicYearStart }, ...equipmentLocationFilter },
-        select: { reportedAt: true },
-      });
-    })(),
+    // 4. Every damage incident this academic year — one narrow read feeding the monthly trend,
+    //    type mix, severity mix and top-damaged-models panels.
+    prisma.damageIncident.findMany({
+      where: { reportedAt: { gte: ayStart }, ...equipmentLocationFilter },
+      select: {
+        reportedAt:  true,
+        damageType:  true,
+        severity:    true,
+        equipmentId: true,
+        equipment: {
+          select: {
+            modelId: true,
+            models:  { select: { name: true } },
+            brands:  { select: { name: true } },
+          },
+        },
+      },
+    }),
 
     // 5. Outstanding invoice total
     prisma.damageInvoice.aggregate({
       _sum: { amount: true },
+      where: { status: { in: OUTSTANDING_INVOICE_STATUSES }, ...invoiceLocationFilter },
+    }),
+
+    // 6. Open incidents
+    prisma.damageIncident.count({ where: openIncidentWhere }),
+
+    // 7. Open incidents that will be invoiced and have no invoice yet. "Not User-Caused" incidents
+    //    are never invoiced; intent is NULL on older rows, hence the explicit OR.
+    prisma.damageIncident.count({
       where: {
-        status: { in: ['draft', 'sent', 'collections'] },
-        ...(locationIds ? { damageIncident: { equipment: { officeLocationId: { in: locationIds } } } } : {}),
+        ...openIncidentWhere,
+        invoices: { none: {} },
+        OR: [{ intent: null }, { intent: { not: 'not_user_caused' } }],
       },
     }),
 
-    // 6. Top damaged models
-    prisma.damageIncident.groupBy({
-      by: ['equipmentId'],
-      _count: { id: true },
-      where: equipmentLocationFilter,
-      orderBy: { _count: { id: 'desc' } },
-      take: 5,
+    // 8. Outstanding invoice count
+    prisma.damageInvoice.count({
+      where: { status: { in: OUTSTANDING_INVOICE_STATUSES }, ...invoiceLocationFilter },
     }),
 
-    // 7. Names of the location(s) this dashboard is scoped to (for the frontend caption)
+    // 9. Overdue invoices (a draft has not been sent, so it cannot be overdue)
+    prisma.damageInvoice.count({
+      where: { status: { in: OVERDUE_INVOICE_STATUSES }, dueDate: { lt: now }, ...invoiceLocationFilter },
+    }),
+
+    // 10. Devices returned in the last 30 days
+    prisma.deviceAssignment.count({
+      where: { returnedAt: { gte: thirtyDaysAgo }, ...assignmentLocationFilter },
+    }),
+
+    // 11. Invoices raised this academic year (recovery breakdown)
+    prisma.damageInvoice.findMany({
+      where:  { createdAt: { gte: ayStart }, ...invoiceLocationFilter },
+      select: { amount: true, status: true },
+    }),
+
+    // 12. Repairs completed this academic year (turnaround)
+    prisma.repairTicket.findMany({
+      where: {
+        status: 'returned',
+        returnedAt: { gte: ayStart },
+        sentForRepairAt: { not: null },
+        ...equipmentLocationFilter,
+      },
+      select: { sentForRepairAt: true, returnedAt: true },
+    }),
+
+    // 13-14. Checkout / return dates over the trailing weeks
+    prisma.deviceAssignment.findMany({
+      where:  { checkoutAt: { gte: firstActivityWeek }, ...assignmentLocationFilter },
+      select: { checkoutAt: true },
+    }),
+    prisma.deviceAssignment.findMany({
+      where:  { returnedAt: { gte: firstActivityWeek }, ...assignmentLocationFilter },
+      select: { returnedAt: true },
+    }),
+
+    // 15. Names of the location(s) this dashboard is scoped to (for the frontend caption)
     locationIds
       ? prisma.officeLocation.findMany({ where: { id: { in: locationIds } }, select: { name: true } })
       : Promise.resolve([]),
   ]);
 
-  // Avg days in repair
-  const now = Date.now();
+  const DAY_MS = 1000 * 60 * 60 * 24;
+
+  // Avg days in repair (currently at the vendor)
   const devicesInRepairAvgDays =
     activeRepairs.length === 0
       ? 0
-      : activeRepairs.reduce((sum, r) => {
-          const ms = now - r.sentForRepairAt!.getTime();
-          return sum + ms / (1000 * 60 * 60 * 24);
-        }, 0) / activeRepairs.length;
+      : activeRepairs.reduce((sum, r) => sum + (now.getTime() - r.sentForRepairAt!.getTime()) / DAY_MS, 0) /
+        activeRepairs.length;
 
-  // Group incidents by month
-  const counts: Record<string, number> = {};
-  for (const inc of incidents) {
-    const key = `${inc.reportedAt.getFullYear()}-${String(inc.reportedAt.getMonth() + 1).padStart(2, '0')}`;
-    counts[key] = (counts[key] ?? 0) + 1;
+  // Avg turnaround of repairs completed this academic year
+  const avgRepairTurnaroundDays =
+    completedRepairs.length === 0
+      ? null
+      : completedRepairs.reduce(
+          (sum, r) => sum + (r.returnedAt!.getTime() - r.sentForRepairAt!.getTime()) / DAY_MS,
+          0,
+        ) / completedRepairs.length;
+
+  // Monthly trend — all 12 academic-year months, so the chart keeps its shape year-round
+  const monthCounts = new Map<string, number>();
+  for (let i = 0; i < 12; i++) {
+    // Date() rolls month indexes past 11 into the next year (Jan = the 6th bucket)
+    const m = new Date(ayStart.getFullYear(), ayStart.getMonth() + i, 1);
+    monthCounts.set(monthKey(m.getFullYear(), m.getMonth()), 0);
   }
-  const damageIncidentsThisYear = Object.entries(counts)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([month, count]) => ({ month, count }));
+  const typeCounts     = new Map<string, number>();
+  const severityCounts = new Map<string, number>();
+  const modelBuckets   = new Map<
+    string,
+    { modelName: string; brandName: string | null; incidentCount: number; devices: Set<string> }
+  >();
+
+  for (const inc of incidents) {
+    const key = monthKey(inc.reportedAt.getFullYear(), inc.reportedAt.getMonth());
+    if (monthCounts.has(key)) monthCounts.set(key, (monthCounts.get(key) ?? 0) + 1);
+
+    typeCounts.set(inc.damageType, (typeCounts.get(inc.damageType) ?? 0) + 1);
+    severityCounts.set(inc.severity, (severityCounts.get(inc.severity) ?? 0) + 1);
+
+    // Top models: group by MODEL (not device). Device-less incidents (e.g. a missing charger) are
+    // skipped here only — pooled together they would form a meaningless "Unknown" row that could
+    // outrank real models. The same goes for devices with no model recorded.
+    if (!inc.equipment || !inc.equipmentId) continue;
+    const modelName = inc.equipment.models?.name;
+    if (!modelName) continue;
+    const brandName = inc.equipment.brands?.name ?? null;
+    const bucketKey = inc.equipment.modelId ?? `${brandName ?? ''}|${modelName}`;
+    const bucket = modelBuckets.get(bucketKey) ?? {
+      modelName, brandName, incidentCount: 0, devices: new Set<string>(),
+    };
+    bucket.incidentCount++;
+    bucket.devices.add(inc.equipmentId);
+    modelBuckets.set(bucketKey, bucket);
+  }
+
+  const damageIncidentsThisYear = [...monthCounts.entries()].map(([month, count]) => ({ month, count }));
+  const damageByType = [...typeCounts.entries()]
+    .map(([type, count]) => ({ type, count }))
+    .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
+  const damageBySeverity = [...severityCounts.entries()]
+    .map(([severity, count]) => ({ severity, count }))
+    .sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
+  const topDamagedModels = [...modelBuckets.values()]
+    .sort((a, b) => b.incidentCount - a.incidentCount || a.modelName.localeCompare(b.modelName))
+    .slice(0, 5)
+    .map(b => ({
+      modelName:     b.modelName,
+      brandName:     b.brandName,
+      incidentCount: b.incidentCount,
+      deviceCount:   b.devices.size,
+    }));
 
   // Outstanding invoice total
   const outstandingInvoiceTotal = (outstanding._sum.amount ?? 0).toString();
 
-  // Top damaged models — fetch equipment details
-  const equipmentIds = topModels.map(m => m.equipmentId).filter((id): id is string => id !== null);
-  const equipList = await prisma.equipment.findMany({
-    where: { id: { in: equipmentIds } },
-    include: {
-      models: { select: { name: true } },
-      brands: { select: { name: true } },
-    },
-  });
-  const topDamagedModels = topModels.map(m => {
-    const eq = equipList.find(e => e.id === m.equipmentId);
-    return {
-      modelName:     eq?.models?.name ?? 'Unknown',
-      brandName:     eq?.brands?.name ?? null,
-      incidentCount: m._count.id,
-    };
-  });
+  // Invoice recovery — summed in whole cents so it never drifts
+  const cents = { collected: 0, waived: 0, outstanding: 0 };
+  for (const inv of academicYearInvoices) {
+    const c = Math.round(parseFloat(inv.amount.toString()) * 100);
+    if (inv.status === 'paid')        cents.collected   += c;
+    else if (inv.status === 'waived') cents.waived      += c;
+    else                              cents.outstanding += c; // draft / sent / collections
+  }
+  const fmt = (c: number) => (c / 100).toFixed(2);
+  const invoiceRecovery = {
+    billed:      fmt(cents.collected + cents.waived + cents.outstanding),
+    collected:   fmt(cents.collected),
+    outstanding: fmt(cents.outstanding),
+    waived:      fmt(cents.waived),
+  };
+
+  // Checkout activity — one bucket per local week, oldest first
+  const weeks = new Map<string, { checkedOut: number; returned: number }>();
+  for (let i = 0; i < ACTIVITY_WEEKS; i++) {
+    const start = new Date(
+      firstActivityWeek.getFullYear(), firstActivityWeek.getMonth(), firstActivityWeek.getDate() + i * 7,
+    );
+    weeks.set(localDateKey(start), { checkedOut: 0, returned: 0 });
+  }
+  for (const a of checkoutsInWindow) {
+    const bucket = weeks.get(localDateKey(weekStart(a.checkoutAt)));
+    if (bucket) bucket.checkedOut++;
+  }
+  for (const a of returnsInWindow) {
+    const bucket = weeks.get(localDateKey(weekStart(a.returnedAt!)));
+    if (bucket) bucket.returned++;
+  }
+  const checkoutActivity = [...weeks.entries()].map(([weekStartKey, v]) => ({ weekStart: weekStartKey, ...v }));
 
   return {
     activeCheckoutsCount,
@@ -192,6 +396,16 @@ export async function getDashboard(scope: DashboardScope): Promise<DashboardData
     damageIncidentsThisYear,
     outstandingInvoiceTotal,
     topDamagedModels,
+    openIncidentsCount,
+    incidentsAwaitingInvoice,
+    outstandingInvoiceCount,
+    overdueInvoiceCount,
+    recentReturnsCount,
+    avgRepairTurnaroundDays,
+    damageByType,
+    damageBySeverity,
+    checkoutActivity,
+    invoiceRecovery,
     scopeStatus:         locationIds ? 'scoped' : 'all',
     scopedLocationNames: scopedLocationNames.map(l => l.name),
   };
@@ -442,16 +656,9 @@ export async function getDamageByGrade(scope: DashboardScope): Promise<DamageByG
   }
   const locationIds = scope.kind === 'scoped' ? scope.locationIds : undefined;
 
-  const now = new Date();
-  const academicYearStart = new Date(
-    now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1,
-    7, // August (0-indexed)
-    1,
-  );
-
   const incidents = await prisma.damageIncident.findMany({
     where: {
-      reportedAt: { gte: academicYearStart },
+      reportedAt: { gte: academicYearStart() },
       user: { isNot: null },
       ...(locationIds ? { equipment: { officeLocationId: { in: locationIds } } } : {}),
     },

@@ -33,6 +33,7 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import SaveIcon from '@mui/icons-material/Save';
 import DeleteSweepIcon from '@mui/icons-material/DeleteSweep';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
+import ChecklistIcon from '@mui/icons-material/Checklist';
 import cronstrue from 'cronstrue';
 import { useSyncStaffUsers, useSyncStudentUsers } from '@/hooks/mutations/useAdminMutations';
 import { useUpdateSchedule, useRunJobNow } from '@/hooks/mutations/useJobMutations';
@@ -42,8 +43,8 @@ import type { JobSchedule, JobResult, SyncResult } from '@/services/adminService
 
 // â”€â”€â”€ Types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-type JobKey = 'syncStaff' | 'syncStudents' | 'syncLocations' | 'syncSupervisors' | 'auditCleanup' | 'synergyCsvExport';
-type ScheduleJobKey = 'sync-staff' | 'sync-students' | 'sync-locations' | 'sync-supervisors' | 'provisioning-audit-cleanup' | 'synergy-csv-export';
+type JobKey = 'syncStaff' | 'syncStudents' | 'syncLocations' | 'syncSupervisors' | 'auditCleanup' | 'synergyCsvExport' | 'todoReminders';
+type ScheduleJobKey = 'sync-staff' | 'sync-students' | 'sync-locations' | 'sync-supervisors' | 'provisioning-audit-cleanup' | 'synergy-csv-export' | 'todo-reminders';
 
 interface CardState {
   lastResult: string | null;
@@ -348,6 +349,7 @@ function AdminJobsInner() {
     syncSupervisors: { lastResult: null, lastError: null },
     auditCleanup:    { lastResult: null, lastError: null },
     synergyCsvExport: { lastResult: null, lastError: null },
+    todoReminders:   { lastResult: null, lastError: null },
   });
 
   const { data: schedules, isLoading: isSchedulesLoading } = useJobSchedules();
@@ -416,6 +418,9 @@ function AdminJobsInner() {
       case 'synergyCsvExport':
         handleRunNow('synergy-csv-export', 'synergyCsvExport')();
         break;
+      case 'todoReminders':
+        handleRunNow('todo-reminders', 'todoReminders')();
+        break;
     }
   }
 
@@ -445,6 +450,10 @@ function AdminJobsInner() {
     synergyCsvExport: {
       title: 'Run Synergy CSV Export?',
       body: 'This will export active staff and student employeeId-to-UPN mappings to SynergyStaff.csv and SynergyStudents.csv on the Synergy SIS share, overwriting any existing files there.',
+    },
+    todoReminders: {
+      title: 'Send To-Do Reminders Now?',
+      body: 'This sends each Tech Assistant and admin one email and push notification listing their to-dos that are due, overdue or back from a snooze, and deletes completed to-dos older than 30 days. Items already included in the last day are not sent again.',
     },
   };
 
@@ -616,6 +625,27 @@ function AdminJobsInner() {
             lastError={cardState.synergyCsvExport.lastError}
             onRunNow={() => setConfirmJob('synergyCsvExport')}
             onSaveSchedule={handleSaveSchedule('synergy-csv-export', 'synergyCsvExport')}
+          />
+        </Grid>
+
+        <Grid size={{ xs: 12, md: 6 }}>
+          <ScheduledJobCard
+            title="To-Do Reminders"
+            description="Emails (and pushes) each Tech Assistant and admin a digest of their to-dos that are due, overdue or back from a snooze, and deletes completed to-dos older than 30 days. Off until you enable the schedule."
+            icon={<ChecklistIcon />}
+            statusLine={`Last run: ${formatTimestamp(getSchedule('todo-reminders')?.lastRunAt)}`}
+            schedule={getSchedule('todo-reminders')}
+            isRunningNow={
+              runJobNowMutation.isPending && runJobNowMutation.variables === 'todo-reminders'
+            }
+            isSavingSchedule={
+              updateScheduleMutation.isPending &&
+              updateScheduleMutation.variables?.jobKey === 'todo-reminders'
+            }
+            lastResult={cardState.todoReminders.lastResult}
+            lastError={cardState.todoReminders.lastError}
+            onRunNow={() => setConfirmJob('todoReminders')}
+            onSaveSchedule={handleSaveSchedule('todo-reminders', 'todoReminders')}
           />
         </Grid>
       </Grid>

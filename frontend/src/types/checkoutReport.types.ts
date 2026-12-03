@@ -4,7 +4,18 @@ export interface DashboardData {
   devicesInRepairAvgDays:  number;
   damageIncidentsThisYear: { month: string; count: number }[];
   outstandingInvoiceTotal: string;
-  topDamagedModels:        { modelName: string; brandName: string | null; incidentCount: number }[];
+  topDamagedModels:        { modelName: string; brandName: string | null; incidentCount: number; deviceCount: number }[];
+  openIncidentsCount:       number;
+  incidentsAwaitingInvoice: number;
+  outstandingInvoiceCount:  number;
+  overdueInvoiceCount:      number;
+  recentReturnsCount:       number;
+  avgRepairTurnaroundDays:  number | null;
+  damageByType:             { type: string; count: number }[];
+  damageBySeverity:         { severity: string; count: number }[];
+  /** Trailing 8 weeks, oldest first; weekStart is the local Monday as YYYY-MM-DD. */
+  checkoutActivity:         { weekStart: string; checkedOut: number; returned: number }[];
+  invoiceRecovery:          { billed: string; collected: string; outstanding: string; waived: string };
   scopeStatus:             'all' | 'scoped' | 'unresolved';
   scopedLocationNames:     string[];
 }

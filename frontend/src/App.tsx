@@ -23,6 +23,7 @@ import ProvisioningPage from './pages/admin/ProvisioningPage'
 import WorkOrderListPage from './pages/WorkOrderListPage'
 import NewWorkOrderPage from './pages/NewWorkOrderPage'
 import WorkOrderDetailPage from './pages/WorkOrderDetailPage'
+import WorkOrderByNumberPage from './pages/WorkOrderByNumberPage'
 import AccessDenied from './pages/AccessDenied'
 import { RoomAssignmentsPage } from './pages/RoomAssignments'
 import {
@@ -38,26 +39,16 @@ import {
   TransportationRequestFormPage,
   TransportationRequestDetailPage,
 } from './pages/TransportationRequests'
-import CheckoutPage from './pages/DeviceManagement/CheckoutPage'
+import CheckoutsHubPage from './pages/DeviceManagement/hubs/CheckoutsHubPage'
+import CartsHubPage from './pages/DeviceManagement/hubs/CartsHubPage'
+import RepairsHubPage from './pages/DeviceManagement/hubs/RepairsHubPage'
+import ToolsHubPage from './pages/DeviceManagement/hubs/ToolsHubPage'
+import { HubRedirect } from './components/DeviceManagement/HubRedirect'
 import UserCheckoutHistoryPage from './pages/DeviceManagement/UserCheckoutHistoryPage'
 import CheckoutScanPage from './pages/DeviceManagement/CheckoutScanPage'
-import BulkCheckoutPage from './pages/DeviceManagement/BulkCheckoutPage'
-import BulkCheckinPage from './pages/DeviceManagement/BulkCheckinPage'
-import CartAssignmentWizardPage from './pages/DeviceManagement/CartAssignmentWizardPage'
-import CheckedOutCartsPage from './pages/DeviceManagement/CheckedOutCartsPage'
-import QuickCheckPage from './pages/DeviceManagement/QuickCheckPage'
-import RoomCheckoutPage from './pages/DeviceManagement/RoomCheckoutPage'
-import RepairTicketsPage from './pages/DeviceManagement/RepairTicketsPage'
 import RepairTicketDetailPage from './pages/DeviceManagement/RepairTicketDetailPage'
-import InvoicesPage from './pages/DeviceManagement/InvoicesPage'
 import InvoiceDetailPage from './pages/DeviceManagement/InvoiceDetailPage'
-import ComponentPricesPage from './pages/DeviceManagement/ComponentPricesPage'
 import DeviceManagementDashboard from './pages/DeviceManagement/index'
-import ReportsPage from './pages/DeviceManagement/ReportsPage'
-import BarcodePdfPage from './pages/DeviceManagement/BarcodePdfPage'
-import DmRolloverPage from './pages/DeviceManagement/DmRolloverPage'
-import IntuneDeviceActionsPage from './pages/DeviceManagement/IntuneDeviceActionsPage'
-import IncidentsPage from './pages/incidents/IncidentsPage'
 import IncidentDetailPage from './pages/incidents/IncidentDetailPage'
 import IncidentWizardPage from './pages/incidents/IncidentWizardPage'
 import InventoryAuditPage from './pages/InventoryAuditPage'
@@ -298,6 +289,16 @@ function App() {
           }
         />
         <Route
+          path="/work-orders/number/:number"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <WorkOrderByNumberPage />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/work-orders/:id"
           element={
             <ProtectedRoute>
@@ -452,22 +453,14 @@ function App() {
             </ProtectedRoute>
           }
         />
+        {/* Device Management hubs. Permission is decided per tab inside DmTabHub (the backend is the
+            real gate), so the routes only require sign-in. */}
         <Route
           path="/device-management/checkouts"
           element={
-            <ProtectedRoute requireDeviceManagement>
+            <ProtectedRoute>
               <AppLayout>
-                <CheckoutPage />
-              </AppLayout>
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/device-management/checkouts/scan"
-          element={
-            <ProtectedRoute requireDeviceManagement>
-              <AppLayout>
-                <CheckoutScanPage />
+                <CheckoutsHubPage />
               </AppLayout>
             </ProtectedRoute>
           }
@@ -475,69 +468,93 @@ function App() {
         <Route
           path="/device-management/carts"
           element={
-            <ProtectedRoute requireDeviceManagement>
+            <ProtectedRoute>
               <AppLayout>
-                <CheckedOutCartsPage />
+                <CartsHubPage />
               </AppLayout>
             </ProtectedRoute>
           }
         />
         <Route
-          path="/device-management/carts/assign"
+          path="/device-management/repairs"
           element={
-            <ProtectedRoute requireDeviceManagement>
+            <ProtectedRoute>
               <AppLayout>
-                <CartAssignmentWizardPage />
+                <RepairsHubPage />
               </AppLayout>
             </ProtectedRoute>
           }
         />
         <Route
-          path="/device-management/checkouts/bulk"
+          path="/device-management/tools"
           element={
-            <ProtectedRoute requireDeviceManagement>
+            <ProtectedRoute>
               <AppLayout>
-                <BulkCheckoutPage />
+                <ToolsHubPage />
               </AppLayout>
             </ProtectedRoute>
           }
         />
-        <Route
-          path="/device-management/checkouts/bulk-checkin"
-          element={
-            <ProtectedRoute requireDeviceManagement>
-              <AppLayout>
-                <BulkCheckinPage />
-              </AppLayout>
-            </ProtectedRoute>
-          }
-        />
+        {/* Retired page paths → hub tabs (query string preserved), so bookmarks, emailed links and
+            in-app navigation keep working. Detail routes below are unchanged. */}
         <Route
           path="/device-management/quick-check"
-          element={
-            <ProtectedRoute requireDeviceManagement>
-              <AppLayout>
-                <QuickCheckPage />
-              </AppLayout>
-            </ProtectedRoute>
-          }
+          element={<HubRedirect to="/device-management/checkouts" tab="quick-check" />}
         />
         <Route
           path="/device-management/room-checkout"
-          element={
-            <ProtectedRoute requireTech>
-              <AppLayout>
-                <RoomCheckoutPage />
-              </AppLayout>
-            </ProtectedRoute>
-          }
+          element={<HubRedirect to="/device-management/checkouts" tab="room" />}
+        />
+        <Route
+          path="/device-management/checkouts/bulk"
+          element={<HubRedirect to="/device-management/checkouts" tab="bulk-out" />}
+        />
+        <Route
+          path="/device-management/checkouts/bulk-checkin"
+          element={<HubRedirect to="/device-management/checkouts" tab="bulk-in" />}
+        />
+        <Route
+          path="/device-management/carts/assign"
+          element={<HubRedirect to="/device-management/carts" tab="assign" />}
+        />
+        <Route
+          path="/incidents"
+          element={<HubRedirect to="/device-management/repairs" tab="incidents" />}
         />
         <Route
           path="/device-management/repair-tickets"
+          element={<HubRedirect to="/device-management/repairs" tab="tickets" />}
+        />
+        <Route
+          path="/device-management/invoices"
+          element={<HubRedirect to="/device-management/repairs" tab="invoices" />}
+        />
+        <Route
+          path="/device-management/component-prices"
+          element={<HubRedirect to="/device-management/repairs" tab="prices" />}
+        />
+        <Route
+          path="/device-management/reports"
+          element={<HubRedirect to="/device-management/tools" tab="reports" />}
+        />
+        <Route
+          path="/device-management/barcode-pdf"
+          element={<HubRedirect to="/device-management/tools" tab="barcodes" />}
+        />
+        <Route
+          path="/device-management/intune-actions"
+          element={<HubRedirect to="/device-management/tools" tab="intune" />}
+        />
+        <Route
+          path="/device-management/rollover"
+          element={<HubRedirect to="/device-management/tools" tab="rollover" />}
+        />
+        <Route
+          path="/device-management/checkouts/scan"
           element={
             <ProtectedRoute requireDeviceManagement>
               <AppLayout>
-                <RepairTicketsPage />
+                <CheckoutScanPage />
               </AppLayout>
             </ProtectedRoute>
           }
@@ -553,31 +570,11 @@ function App() {
           }
         />
         <Route
-          path="/device-management/invoices"
-          element={
-            <ProtectedRoute requireDeviceManagement>
-              <AppLayout>
-                <InvoicesPage />
-              </AppLayout>
-            </ProtectedRoute>
-          }
-        />
-        <Route
           path="/device-management/invoices/:id"
           element={
             <ProtectedRoute requireDeviceManagement>
               <AppLayout>
                 <InvoiceDetailPage />
-              </AppLayout>
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/device-management/component-prices"
-          element={
-            <ProtectedRoute requireDeviceManagementElevated>
-              <AppLayout>
-                <ComponentPricesPage />
               </AppLayout>
             </ProtectedRoute>
           }
@@ -593,61 +590,11 @@ function App() {
           }
         />
         <Route
-          path="/device-management/reports"
-          element={
-            <ProtectedRoute requireDeviceManagementElevated>
-              <AppLayout>
-                <ReportsPage />
-              </AppLayout>
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/device-management/barcode-pdf"
-          element={
-            <ProtectedRoute requireDeviceManagement>
-              <AppLayout>
-                <BarcodePdfPage />
-              </AppLayout>
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/device-management/rollover"
-          element={
-            <ProtectedRoute requireAdmin>
-              <AppLayout>
-                <DmRolloverPage />
-              </AppLayout>
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/device-management/intune-actions"
-          element={
-            <ProtectedRoute requireDeviceManagementElevated>
-              <AppLayout>
-                <IntuneDeviceActionsPage />
-              </AppLayout>
-            </ProtectedRoute>
-          }
-        />
-        <Route
           path="/incidents/new"
           element={
             <ProtectedRoute requireDeviceManagement>
               <AppLayout>
                 <IncidentWizardPage />
-              </AppLayout>
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/incidents"
-          element={
-            <ProtectedRoute requireDeviceManagement>
-              <AppLayout>
-                <IncidentsPage />
               </AppLayout>
             </ProtectedRoute>
           }

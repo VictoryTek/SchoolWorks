@@ -20,5 +20,7 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/overview', requireModule('REPORTS', 1), controller.getOverview);
+router.get('/work-orders', requireModule('REPORTS', 1), controller.getWorkOrders);
+router.get('/device-incidents', requireModule('REPORTS', 1), controller.getDeviceIncidents);
 
 export default router;

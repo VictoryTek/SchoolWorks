@@ -11,6 +11,8 @@ declare module '@mui/material/styles' {
     priorityMedium: Palette['primary'];
     priorityHigh: Palette['primary'];
     priorityUrgent: Palette['primary'];
+    /** Accent for everything to do with an input request: the recipient's panel, the requester's row, and the entry that answered. */
+    inputRequest: Palette['primary'];
   }
   interface PaletteOptions {
     statusOpen?: PaletteOptions['primary'];
@@ -22,6 +24,7 @@ declare module '@mui/material/styles' {
     priorityMedium?: PaletteOptions['primary'];
     priorityHigh?: PaletteOptions['primary'];
     priorityUrgent?: PaletteOptions['primary'];
+    inputRequest?: PaletteOptions['primary'];
   }
 }
 
@@ -36,6 +39,7 @@ declare module '@mui/material/Chip' {
     priorityMedium: true;
     priorityHigh: true;
     priorityUrgent: true;
+    inputRequest: true;
   }
 }
 
@@ -92,6 +96,8 @@ export const theme = createTheme({
         priorityMedium: { main: '#a16207', contrastText: '#ffffff' },
         priorityHigh: { main: '#c2410c', contrastText: '#ffffff' },
         priorityUrgent: { main: '#dc2626', contrastText: '#ffffff' },
+        // Identical in light and dark on purpose (not a lighter dark-mode variant): the product's green accent.
+        inputRequest: { main: '#16a34a', contrastText: '#ffffff' },
       },
     },
     dark: {
@@ -109,6 +115,7 @@ export const theme = createTheme({
         priorityMedium: { main: '#fbbf24', contrastText: 'rgba(0, 0, 0, 0.87)' },
         priorityHigh: { main: '#fb923c', contrastText: 'rgba(0, 0, 0, 0.87)' },
         priorityUrgent: { main: '#f87171', contrastText: 'rgba(0, 0, 0, 0.87)' },
+        inputRequest: { main: '#16a34a', contrastText: '#ffffff' },
       },
     },
   },

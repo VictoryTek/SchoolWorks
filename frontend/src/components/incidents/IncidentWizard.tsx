@@ -27,7 +27,9 @@ import WizardStep4DeviceExchange from '../../pages/DeviceManagement/wizard/Wizar
 import CreateInvoiceDialog from '../DeviceManagement/CreateInvoiceDialog';
 import { damageIncidentService } from '../../services/damageIncident.service';
 import { userService } from '../../services/userService';
-import { goesStraightToInvoice } from '../DeviceManagement/damageOptions';
+import workOrderCategoryService from '../../services/workOrderCategoryService';
+import { useQuickFix } from '../../hooks/mutations/useWorkOrderMutations';
+import { DAMAGE_TYPES, SEVERITIES, goesStraightToInvoice } from '../DeviceManagement/damageOptions';
 import {
   Step1Schema,
   Step2Schema,
@@ -126,6 +128,27 @@ function getStepLabels(invoiceFlow: boolean): string[] {
 }
 
 // ---------------------------------------------------------------------------
+// Companion Quick Fix work order
+// ---------------------------------------------------------------------------
+
+// Every incident damage type is a hardware problem, so the category is fixed.
+// It is matched by name: renaming this row in reference data silently stops the
+// work order from being filed (the incident itself is never affected).
+const QUICK_FIX_CATEGORY_NAME  = 'Hardware Issue';
+// Closing note per flow: the repair path ends in a device exchange, the invoice
+// path (intentional damage or a lost device) in an invoice.
+const QUICK_FIX_NOTES_REPAIR   = 'laptop exchanged';
+const QUICK_FIX_NOTES_INVOICE  = 'Invoice Created';
+
+// The Quick Fix endpoint requires an issue description of at least 10 characters.
+function buildQuickFixIssue(inc: DamageIncident): string {
+  const typeLabel     = DAMAGE_TYPES.find((t) => t.value === inc.damageType)?.label ?? inc.damageType;
+  const severityLabel = SEVERITIES.find((s) => s.value === inc.severity)?.label ?? inc.severity;
+  const head = `Damage incident ${inc.incidentNumber ?? inc.id.slice(0, 8)}: ${typeLabel} (${severityLabel})`;
+  return inc.description ? `${head} - ${inc.description}`.slice(0, 5000) : head;
+}
+
+// ---------------------------------------------------------------------------
 // Props
 // ---------------------------------------------------------------------------
 
@@ -178,6 +201,55 @@ export default function IncidentWizard({ open, onClose, onCreated, initialIncide
     enabled:  !!state.step1.userId,
     staleTime: 30_000,
   });
+
+  // ----- Companion Quick Fix work order (filed just before the device exchange) -----
+  // Same query key as QuickFixDialog so both share one cache entry. The wizard also
+  // renders full-page, where `open` is not the only signal.
+  // No automatic retry: filing is not repeatable, and a retry after a lost response
+  // would create a second work order (a permanent failure would also delay every exchange).
+  const quickFix = useQuickFix({ retry: false });
+  const { data: quickFixCategories } = useQuery({
+    queryKey: ['work-order-categories', 'TECHNOLOGY', 'quick-fix', { quickFix: true }],
+    queryFn: () =>
+      workOrderCategoryService.getAll({
+        module:    'TECHNOLOGY',
+        isActive:  true,
+        quickFix:  true,
+        limit:     500,
+        sortBy:    'sortOrder',
+        sortOrder: 'asc',
+      }),
+    enabled:   open || !!fullPage,
+    staleTime: 5 * 60 * 1000,
+  });
+  const quickFixCategoryId = quickFixCategories?.items.find((c) => c.name === QUICK_FIX_CATEGORY_NAME)?.id;
+  // One attempt per incident, so retrying a failed exchange never files a second one.
+  const quickFixAttemptedRef = useRef<string | null>(null);
+
+  // Must run before the exchange: the server re-checks that the device is still checked
+  // out to the person, and the exchange checks it in. It also must not run earlier, because
+  // an incident abandoned before the exchange is deleted and would leave its work order behind.
+  // Best-effort: no linked user or device, an unresolved category, or a tech below the
+  // required permission level just means no work order — never a failed exchange.
+  const fileQuickFix = async (inc: DamageIncident, notes: string) => {
+    const userId = state.step1.userId;
+    if (inc.id === initialIncident?.id) return; // resumed incident: never file a second one
+    if (!inc.equipmentId || !userId || !quickFixCategoryId) return;
+    if (quickFixAttemptedRef.current === inc.id) return;
+    quickFixAttemptedRef.current = inc.id;
+    try {
+      await quickFix.mutateAsync({
+        reportedByUserId: userId,
+        equipmentId:      inc.equipmentId,
+        chargerId:        null,
+        categoryId:       quickFixCategoryId,
+        issue:            buildQuickFixIssue(inc),
+        notes,
+      });
+    } catch (err) {
+      console.warn('Quick Fix work order was not filed for the incident:', err);
+    }
+  };
 
   // ----- Reinitialize whenever the dialog opens (or on mount for full-page mode) -----
   useEffect(() => {
@@ -403,9 +475,13 @@ export default function IncidentWizard({ open, onClose, onCreated, initialIncide
     intentionalSubmitMutation.isPending ||
     workflowMutation.isPending;
 
-  const requiresAdminNotify = (incidentSummary?.totalCount ?? 0) >= 3 && (!adminNotified || !consultationVerified);
+  // The 3-incident consultation gate flags a pattern of user-caused incidents, so it
+  // doesn't apply to Not User-Caused ones (e.g. a hardware failure).
+  const isNotUserCaused = state.step2.intent === 'not_user_caused';
 
-  const thresholdWarning = incidentSummary && incidentSummary.totalCount >= 3 ? (
+  const requiresAdminNotify = !isNotUserCaused && (incidentSummary?.totalCount ?? 0) >= 3 && (!adminNotified || !consultationVerified);
+
+  const thresholdWarning = !isNotUserCaused && incidentSummary && incidentSummary.totalCount >= 3 ? (
     <Alert severity="error" sx={{ mb: 3 }}>
       <AlertTitle>Consultation Required</AlertTitle>
       This user has <strong>{incidentSummary.totalCount} recorded incidents</strong>.{' '}
@@ -533,6 +609,7 @@ export default function IncidentWizard({ open, onClose, onCreated, initialIncide
             step1={state.step1}
             createdIncident={incident}
             onBack={() => setActiveStep(1)}
+            onBeforeExchange={() => fileQuickFix(incident, QUICK_FIX_NOTES_REPAIR)}
             onFinish={(inc) => { finishedIncidentIdRef.current = inc.id; onCreated?.(inc); handleClose(); }}
           />
         );
@@ -546,6 +623,7 @@ export default function IncidentWizard({ open, onClose, onCreated, initialIncide
             step1={state.step1}
             createdIncident={incident}
             onBack={() => setActiveStep(2)}
+            onBeforeExchange={() => fileQuickFix(incident, QUICK_FIX_NOTES_INVOICE)}
             onFinish={(inc) => { finishedIncidentIdRef.current = inc.id; onCreated?.(inc); handleClose(); }}
           />
         );

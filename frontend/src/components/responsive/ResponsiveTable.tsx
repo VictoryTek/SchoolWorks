@@ -5,7 +5,7 @@
  * Supports: column definitions with primary/secondary flags, row actions,
  * loading state, empty state, click handler, and sortable headers on desktop.
  */
-import { Fragment, ReactNode, useState } from 'react';
+import { CSSProperties, Fragment, ReactNode, useState } from 'react';
 import { CircularProgress } from '@mui/material';
 import { useIsMobile } from '../../hooks/useResponsive';
 import { useContainerWidth } from '../../hooks/useContainerWidth';
@@ -82,6 +82,12 @@ interface ResponsiveTableProps<T> {
   getRowKey: (row: T) => string | number;
   onRowClick?: (row: T) => void;
   rowActions?: (row: T) => ReactNode;
+  /**
+   * Optional per-row inline style (a highlight, an accent border). Applied to the table
+   * row on desktop and to the card on mobile. Additive: tables that do not pass it are
+   * unaffected.
+   */
+  getRowStyle?: (row: T) => CSSProperties | undefined;
   loading?: boolean;
   emptyMessage?: string;
   /** Controlled sort state */
@@ -110,6 +116,7 @@ export function ResponsiveTable<T>({
   getRowKey,
   onRowClick,
   rowActions,
+  getRowStyle,
   loading = false,
   emptyMessage = 'No data found.',
   sort,
@@ -216,6 +223,7 @@ export function ResponsiveTable<T>({
               columns={columns}
               onRowClick={onRowClick}
               rowActions={rowActions}
+              rowStyle={getRowStyle?.(row)}
               collapsible={collapsible}
               expanded={mobileExpandedKey === rowKey}
               onToggle={() =>
@@ -272,7 +280,7 @@ export function ResponsiveTable<T>({
                 <Fragment key={rowKey}>
                   <tr
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
-                    style={{ cursor: onRowClick ? 'pointer' : undefined }}
+                    style={{ cursor: onRowClick ? 'pointer' : undefined, ...getRowStyle?.(row) }}
                   >
                     {hasHiddenColumns && (
                       <td

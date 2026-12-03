@@ -183,6 +183,7 @@ const DisposedEquipment = () => {
     filters.disposedDateFrom,
     filters.disposedDateTo,
   ].filter(Boolean).length;
+  const filtersActive = !!filters.search || activeFilterCount > 0;
 
   // Column definitions for ResponsiveTable
   const columns: Column<InventoryItem>[] = [
@@ -433,11 +434,16 @@ const DisposedEquipment = () => {
                         className="form-input"
                       />
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                      <button onClick={handleClearFilters} className="btn btn-secondary btn-sm">
-                        Clear Filters
-                      </button>
-                    </div>
+                    {filtersActive && (
+                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <button
+                          onClick={() => { handleClearFilters(); setFilterDrawerOpen(false); }}
+                          className="btn btn-secondary btn-sm"
+                        >
+                          Clear Filters
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -511,11 +517,13 @@ const DisposedEquipment = () => {
                   />
                 </div>
               </div>
-              <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'flex-end' }}>
-                <button onClick={handleClearFilters} className="btn btn-secondary btn-sm">
-                  Clear Filters
-                </button>
-              </div>
+              {filtersActive && (
+                <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'flex-end' }}>
+                  <button onClick={handleClearFilters} className="btn btn-secondary btn-sm">
+                    Clear Filters
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

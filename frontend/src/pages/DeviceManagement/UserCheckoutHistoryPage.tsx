@@ -14,16 +14,23 @@ import {
   Typography,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import PersonIcon from '@mui/icons-material/Person';
+import BusinessIcon from '@mui/icons-material/Business';
+import DevicesIcon from '@mui/icons-material/Devices';
+import EmailIcon from '@mui/icons-material/Email';
+import PlaceIcon from '@mui/icons-material/Place';
+import SchoolIcon from '@mui/icons-material/School';
+import WorkIcon from '@mui/icons-material/Work';
 import { useQuery } from '@tanstack/react-query';
 import { userService } from '../../services/userService';
 import { deviceAssignmentService } from '../../services/deviceAssignment.service';
 import { damageIncidentService } from '../../services/damageIncident.service';
 import { ConditionChip } from '../../components/DeviceManagement/ConditionChip';
+import { UserAvatar } from '../../components/DeviceManagement/UserAvatar';
+import { gradeLevelLabel } from '../../constants/gradeLevel';
 import { ResponsiveTable } from '../../components/responsive';
 import type { Column } from '../../components/responsive';
 import type { CheckoutCondition } from '@mgspe/shared-types';
-import type { DeviceAssignment } from '../../types/deviceAssignment.types';
+import type { ChargerReplaceReason, DeviceAssignment } from '../../types/deviceAssignment.types';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -42,9 +49,30 @@ function fmtDate(iso: string) {
   });
 }
 
-function renderReturned(returnedAt: string | null) {
+function renderReturned(returnedAt: string | null, replacedReason?: ChargerReplaceReason) {
+  if (replacedReason) {
+    return (
+      <Chip
+        label={`${replacedReason === 'lost' ? 'Lost' : 'Broken'}${returnedAt ? ` · ${fmtDate(returnedAt)}` : ''}`}
+        color={replacedReason === 'lost' ? 'error' : 'warning'}
+        size="small"
+        variant="outlined"
+      />
+    );
+  }
   return returnedAt ? fmtDate(returnedAt) : (
     <Chip label="Active" color="info" size="small" variant="outlined" />
+  );
+}
+
+/** One icon-labelled row of the user header card. */
+function InfoRow({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+      <Box aria-hidden sx={{ display: 'flex', color: 'text.secondary' }}>{icon}</Box>
+      <Typography variant="body2" color="text.secondary" sx={{ width: 110, flexShrink: 0 }}>{label}</Typography>
+      <Typography variant="body2" component="div" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{children}</Typography>
+    </Box>
   );
 }
 
@@ -61,8 +89,11 @@ type HistoryRow =
       kind: 'charger';
       id: string;
       serialNumber: string;
-      checkoutAt: string;
+      /** null for a replaced charger — its own checkout date isn't retained. */
+      checkoutAt: string | null;
       returnedAt: string | null;
+      /** Set when this charger was swapped out mid-checkout; returnedAt is then the replacement date. */
+      replacedReason?: ChargerReplaceReason;
       parentEquipmentId?: string;
       parentAssetTag?: string;
     };
@@ -82,6 +113,18 @@ function buildHistoryRows(assignments: DeviceAssignment[]): HistoryRow[] {
         parentEquipmentId: a.equipment?.id,
         parentAssetTag: a.equipment?.assetTag,
       });
+      for (const r of ca.replacements ?? []) {
+        rows.push({
+          kind: 'charger',
+          id: r.id,
+          serialNumber: r.oldCharger.serialNumber,
+          checkoutAt: null,
+          returnedAt: r.replacedAt,
+          replacedReason: r.reason,
+          parentEquipmentId: a.equipment?.id,
+          parentAssetTag: a.equipment?.assetTag,
+        });
+      }
     }
   }
   return rows;
@@ -173,7 +216,7 @@ export default function UserCheckoutHistoryPage() {
         <Box sx={{ display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap', gap: 2 }}>
           <Box sx={{ flex: 1, minWidth: 260 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1 }}>
-              <PersonIcon color="action" fontSize="large" />
+              <UserAvatar user={userSummary} size={48} />
               <Typography variant="h5" fontWeight={700}>
                 {displayName}
               </Typography>
@@ -186,44 +229,28 @@ export default function UserCheckoutHistoryPage() {
               )}
             </Box>
 
-            <Box sx={{ display: 'grid', gridTemplateColumns: '140px 1fr', gap: 0.75, mt: 1.5 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mt: 1.5 }}>
               {userSummary.email && (
-                <>
-                  <Typography variant="body2" color="text.secondary">Email</Typography>
-                  <Typography variant="body2">{userSummary.email}</Typography>
-                </>
+                <InfoRow icon={<EmailIcon fontSize="small" />} label="Email">{userSummary.email}</InfoRow>
               )}
               {userSummary.jobTitle && (
-                <>
-                  <Typography variant="body2" color="text.secondary">Title</Typography>
-                  <Typography variant="body2">{userSummary.jobTitle}</Typography>
-                </>
+                <InfoRow icon={<WorkIcon fontSize="small" />} label="Title">{userSummary.jobTitle}</InfoRow>
               )}
               {userSummary.department && (
-                <>
-                  <Typography variant="body2" color="text.secondary">Department</Typography>
-                  <Typography variant="body2">{userSummary.department}</Typography>
-                </>
+                <InfoRow icon={<BusinessIcon fontSize="small" />} label="Department">{userSummary.department}</InfoRow>
               )}
               {userSummary.officeLocation && (
-                <>
-                  <Typography variant="body2" color="text.secondary">Location</Typography>
-                  <Typography variant="body2">{userSummary.officeLocation}</Typography>
-                </>
+                <InfoRow icon={<PlaceIcon fontSize="small" />} label="Location">{userSummary.officeLocation}</InfoRow>
               )}
               {userSummary.gradeLevel && (
-                <>
-                  <Typography variant="body2" color="text.secondary">Grade</Typography>
-                  <Typography variant="body2">{userSummary.gradeLevel}</Typography>
-                </>
+                <InfoRow icon={<SchoolIcon fontSize="small" />} label="Grade">{gradeLevelLabel(userSummary.gradeLevel)}</InfoRow>
               )}
               {userSummary.assignedDevice && (
-                <>
-                  <Typography variant="body2" color="text.secondary">Current Device</Typography>
-                  <Typography variant="body2" fontFamily="monospace">
+                <InfoRow icon={<DevicesIcon fontSize="small" />} label="Current Device">
+                  <Box component="span" sx={{ fontFamily: 'monospace' }}>
                     {userSummary.assignedDevice.assetTag} — {userSummary.assignedDevice.name}
-                  </Typography>
-                </>
+                  </Box>
+                </InfoRow>
               )}
             </Box>
           </Box>
@@ -232,22 +259,18 @@ export default function UserCheckoutHistoryPage() {
           {!incidentSummaryLoading && incidentSummary && (
             <Box sx={{
               display: 'flex', flexDirection: 'column', alignItems: 'center',
-              gap: 0.5, p: 2, border: 1, borderRadius: 1,
-              borderColor: totalCount >= 3 ? 'error.main' : 'divider',
-              minWidth: 140,
+              gap: 0.5, p: 2, borderRadius: 2, minWidth: 140,
+              bgcolor: `${incidentColor}.main`,
+              color: `${incidentColor}.contrastText`,
             }}>
-              <Typography
-                variant="h3"
-                fontWeight={700}
-                color={totalCount >= 3 ? 'error.main' : totalCount >= 2 ? 'warning.main' : 'success.main'}
-              >
+              <Typography variant="h3" fontWeight={700}>
                 {totalCount}
               </Typography>
-              <Typography variant="caption" color="text.secondary" align="center">
+              <Typography variant="caption" align="center">
                 Total Incidents
               </Typography>
               {incidentSummary.schoolYear && (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption">
                   {incidentSummary.yearCount} this year
                 </Typography>
               )}
@@ -326,7 +349,7 @@ export default function UserCheckoutHistoryPage() {
                   {
                     key: 'checkoutAt',
                     label: 'Checked Out',
-                    render: (row) => fmtDate(row.checkoutAt),
+                    render: (row) => (row.checkoutAt ? fmtDate(row.checkoutAt) : '—'),
                   },
                   {
                     key: 'checkoutCondition',
@@ -340,7 +363,8 @@ export default function UserCheckoutHistoryPage() {
                   {
                     key: 'returnedAt',
                     label: 'Returned',
-                    render: (row) => renderReturned(row.returnedAt),
+                    render: (row) =>
+                      renderReturned(row.returnedAt, row.kind === 'charger' ? row.replacedReason : undefined),
                   },
                   {
                     key: 'returnCondition',

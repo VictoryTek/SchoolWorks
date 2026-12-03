@@ -48,6 +48,8 @@ import provisioningRoutes from './routes/provisioning.routes';
 import pushRoutes from './routes/push.routes';
 import notificationPreferencesRoutes from './routes/notificationPreferences.routes';
 import requestBadgesRoutes from './routes/requestBadges.routes';
+import todoRoutes from './routes/todo.routes';
+import dashboardRoutes from './routes/dashboard.routes';
 import { provideCsrfToken, getCsrfToken } from './middleware/csrf';
 import { authenticate, requireAdmin } from './middleware/auth';
 import { maintenanceMode } from './middleware/maintenanceMode';
@@ -242,6 +244,12 @@ app.use('/api/device-management/rollover', dmRolloverRoutes);
 // be registered first. (notification-preferences below is structurally exposed to
 // the same bug and is NOT fixed here — flagged separately, out of scope for this change.)
 app.use('/api/request-badges', requestBadgesRoutes);
+// Same ordering rule as above: the To-Do list has its own gate (admin / Tech Assistants), not a
+// module level, so it must be registered before the bare-'/api' routers below.
+app.use('/api/todos', todoRoutes);
+// Same ordering rule: the dashboard has no module gate (every user has one; each section is
+// scoped in the service), so it must also be registered before the bare-'/api' routers below.
+app.use('/api/dashboard', dashboardRoutes);
 app.use('/api', inventoryAuditRoutes);
 app.use('/api', roomCheckoutRoutes);
 app.use('/api/intune', intuneDeviceRoutes);

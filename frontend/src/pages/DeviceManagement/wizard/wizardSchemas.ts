@@ -14,14 +14,14 @@ export const Step1Schema = z.object({
 
 export const Step2Schema = z.object({
   damageType:    z.enum([
-    'broken_screen', 'liquid_damage', 'physical_damage',
+    'broken_screen', 'liquid_damage', 'physical_damage', 'broken_hinge',
     'missing_keys', 'missing_charger', 'missing_device', 'other',
   ]),
   severity:      z.enum(['minor', 'moderate', 'severe', 'total_loss']),
   description:   z.string().max(2000).optional(),
   estimatedCost: z.string().optional(),
-  intent:        z.enum(['accidental', 'intentional'], {
-    error: 'Please select Accidental or Intentional',
+  intent:        z.enum(['accidental', 'intentional', 'not_user_caused'], {
+    error: 'Please select Accidental, Intentional, or Not User-Caused',
   }),
 });
 

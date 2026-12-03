@@ -6,6 +6,7 @@ import type {
   CheckoutFormData,
   CheckinFormData,
   ChargerAssignmentRecord,
+  ChargerReplaceReason,
   UpdateAssignmentRequest,
   CarryoverCharger,
 } from '../types/deviceAssignment.types';
@@ -22,8 +23,18 @@ export const deviceAssignmentService = {
   checkin: (id: string, data: CheckinFormData): Promise<{ assignment: DeviceAssignment; shouldCreateIncident: boolean; shouldCreateChargerIncident: boolean; chargerAssignmentId?: string }> =>
     api.post(`${BASE}/${id}/checkin`, data).then((r) => r.data),
 
-  assignCharger: (deviceAssignmentId: string, serialNumber: string): Promise<ChargerAssignmentRecord> =>
-    api.post(`${BASE}/${deviceAssignmentId}/charger`, { serialNumber }).then((r) => r.data),
+  assignCharger: (
+    deviceAssignmentId: string,
+    serialNumber: string,
+    replace?: { reason: ChargerReplaceReason; notes?: string },
+  ): Promise<ChargerAssignmentRecord> =>
+    api
+      .post(`${BASE}/${deviceAssignmentId}/charger`, {
+        serialNumber,
+        replaceReason: replace?.reason,
+        replaceNotes:  replace?.notes,
+      })
+      .then((r) => r.data),
 
   checkinCharger: (deviceAssignmentId: string): Promise<DeviceAssignment> =>
     api.post(`${BASE}/${deviceAssignmentId}/charger/checkin`).then((r) => r.data),

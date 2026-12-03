@@ -53,6 +53,7 @@ import type { FuelConsumptionEntry, FuelMonthlySummaryRow } from '@/types/transp
 import EditFuelEntryDialog from './EditFuelEntryDialog';
 import { PageBackButton } from '@/components/layout/PageBackButton';
 import { useIsMobile } from '@/hooks/useResponsive';
+import { ClearFiltersButton } from '@/components/common/ClearFiltersButton';
 import { parseDateLocal } from '@/utils/inventoryFormatters';
 
 function getCurrentMonth(): string {
@@ -317,6 +318,11 @@ export default function MyFuelHistoryPage() {
   const unitIdFilter = filters.unit;
   const monthFilter  = filters.month;
 
+  // The Unit select is only shown at permLevel >= 2, so a unit in the URL doesn't
+  // count as an active filter for anyone who can't see or change it.
+  const filtersActive = (permLevel >= 2 && !!unitIdFilter) || monthFilter !== getCurrentMonth();
+  const clearFilters = () => { setFilters({ unit: '', month: getCurrentMonth() }); };
+
   const { data: unitsData } = useQuery({
     queryKey: ['transportation-units-active'],
     queryFn: () => transportationUnitApi.getAll({ isActive: true, limit: 100 }),
@@ -472,6 +478,11 @@ export default function MyFuelHistoryPage() {
               placeholder="2026-06"
             />
           </Grid>
+          {filtersActive && (
+            <Grid size={{ xs: 12, sm: 2 }}>
+              <ClearFiltersButton active={filtersActive} onClear={clearFilters} />
+            </Grid>
+          )}
         </Grid>
       </Paper>
 

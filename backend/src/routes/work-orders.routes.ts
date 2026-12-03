@@ -20,6 +20,14 @@ import { validateCsrfToken } from '../middleware/csrf';
 import { requireModule } from '../utils/groupAuth';
 import {
   WorkOrderIdParamSchema,
+  WorkOrderNumberParamSchema,
+  TicketGroupIdParamSchema,
+  GroupTicketParamSchema,
+  TicketGroupQuerySchema,
+  CreateTicketGroupSchema,
+  RenameTicketGroupSchema,
+  AddGroupTicketsSchema,
+  GroupStatusSchema,
   WorkOrderQuerySchema,
   CreateWorkOrderSchema,
   UpdateWorkOrderSchema,
@@ -31,9 +39,11 @@ import {
   WorkOrderHistoryEntryParamSchema,
   UpdateHistoryNotesSchema,
   UpdateDescriptionSchema,
+  UpdateWorkOrderDetailsSchema,
   UpdatePrioritySchema,
   RequestInputSchema,
   InputRequestIdParamSchema,
+  DeclineInputRequestSchema,
   QuickFixSchema,
 } from '../validators/work-orders.validators';
 import * as workOrdersController from '../controllers/work-orders.controller';
@@ -69,6 +79,19 @@ router.get(
   '/input-requests/mine',
   requireModule('WORK_ORDERS', 1),
   workOrdersController.getMyInputRequests,
+);
+
+/**
+ * GET /api/work-orders/by-number/:number
+ * Resolve a work order number (TECH-2026-0001) to its id. Same access rules as
+ * GET /:id (enforced in the service); returns only { id }.
+ * Registered before /:id so the two never compete.
+ */
+router.get(
+  '/by-number/:number',
+  validateRequest(WorkOrderNumberParamSchema, 'params'),
+  requireModule('WORK_ORDERS', 1),
+  workOrdersController.resolveWorkOrderNumber,
 );
 
 // ---------------------------------------------------------------------------
@@ -109,6 +132,81 @@ router.post(
   validateRequest(QuickFixSchema, 'body'),
   requireModule('WORK_ORDERS', 3),
   workOrdersController.quickFix,
+);
+
+// ---------------------------------------------------------------------------
+// Groups — named bundles of related work orders (registered before /:id so
+// "groups" is never matched as an id). Level 3 is the level that already
+// changes a ticket's status; renaming and disbanding are further limited to the
+// group's creator or a level 4+ lead inside the service. Every member operation
+// still runs the per-ticket access check.
+// ---------------------------------------------------------------------------
+
+/** GET /api/work-orders/groups — active groups (includeClosed=true for all) */
+router.get(
+  '/groups',
+  validateRequest(TicketGroupQuerySchema, 'query'),
+  requireModule('WORK_ORDERS', 3),
+  workOrdersController.getTicketGroups,
+);
+
+/** POST /api/work-orders/groups — create a group from the selected work orders */
+router.post(
+  '/groups',
+  validateRequest(CreateTicketGroupSchema, 'body'),
+  requireModule('WORK_ORDERS', 3),
+  workOrdersController.createTicketGroup,
+);
+
+/** GET /api/work-orders/groups/:groupId */
+router.get(
+  '/groups/:groupId',
+  validateRequest(TicketGroupIdParamSchema, 'params'),
+  requireModule('WORK_ORDERS', 3),
+  workOrdersController.getTicketGroup,
+);
+
+/** PUT /api/work-orders/groups/:groupId — rename (creator or level 4+) */
+router.put(
+  '/groups/:groupId',
+  validateRequest(TicketGroupIdParamSchema, 'params'),
+  validateRequest(RenameTicketGroupSchema, 'body'),
+  requireModule('WORK_ORDERS', 3),
+  workOrdersController.renameTicketGroup,
+);
+
+/** POST /api/work-orders/groups/:groupId/tickets — add (or move in) work orders */
+router.post(
+  '/groups/:groupId/tickets',
+  validateRequest(TicketGroupIdParamSchema, 'params'),
+  validateRequest(AddGroupTicketsSchema, 'body'),
+  requireModule('WORK_ORDERS', 3),
+  workOrdersController.addGroupTickets,
+);
+
+/** DELETE /api/work-orders/groups/:groupId/tickets/:ticketId — remove one member */
+router.delete(
+  '/groups/:groupId/tickets/:ticketId',
+  validateRequest(GroupTicketParamSchema, 'params'),
+  requireModule('WORK_ORDERS', 3),
+  workOrdersController.removeGroupTicket,
+);
+
+/** PUT /api/work-orders/groups/:groupId/status — bulk status change, all-or-nothing */
+router.put(
+  '/groups/:groupId/status',
+  validateRequest(TicketGroupIdParamSchema, 'params'),
+  validateRequest(GroupStatusSchema, 'body'),
+  requireModule('WORK_ORDERS', 3),
+  workOrdersController.setGroupStatus,
+);
+
+/** DELETE /api/work-orders/groups/:groupId — disband (creator or level 4+) */
+router.delete(
+  '/groups/:groupId',
+  validateRequest(TicketGroupIdParamSchema, 'params'),
+  requireModule('WORK_ORDERS', 3),
+  workOrdersController.disbandTicketGroup,
 );
 
 // ---------------------------------------------------------------------------
@@ -257,6 +355,22 @@ router.put(
 );
 
 /**
+ * PUT /api/work-orders/:id/details
+ * Edit location, room, department/program, and category. Reporter-only (and
+ * not once closed), enforced in the service. Deliberately a separate endpoint
+ * from PUT /:id (level 3+) rather than a lowered level on that route, since
+ * PUT /:id also exposes equipment fields a level-1/2 reporter must not gain
+ * access to — same reasoning as the /:id/description split above.
+ */
+router.put(
+  '/:id/details',
+  validateRequest(WorkOrderIdParamSchema, 'params'),
+  validateRequest(UpdateWorkOrderDetailsSchema, 'body'),
+  requireModule('WORK_ORDERS', 1),
+  workOrdersController.updateWorkOrderDetails,
+);
+
+/**
  * POST /api/work-orders/:id/input-requests
  * Ask another user for input on a work order (grants them read access).
  * Level 1 is sufficient — requestInput asserts the caller's own access itself.
@@ -278,6 +392,41 @@ router.post(
   validateRequest(InputRequestIdParamSchema, 'params'),
   requireModule('WORK_ORDERS', 1),
   workOrdersController.dismissInputRequest,
+);
+
+/**
+ * POST /api/work-orders/:id/input-requests/:requestId/acknowledge
+ * "Respond": lifts the read-only lock for the current round (recipient only, in the service).
+ * It submits nothing; whichever normal action the recipient takes next is the response.
+ */
+router.post(
+  '/:id/input-requests/:requestId/acknowledge',
+  validateRequest(InputRequestIdParamSchema, 'params'),
+  requireModule('WORK_ORDERS', 1),
+  workOrdersController.acknowledgeInputRequest,
+);
+
+/**
+ * POST /api/work-orders/:id/input-requests/:requestId/decline
+ * The recipient declines with a required reason, before the first answer (checked in the service).
+ */
+router.post(
+  '/:id/input-requests/:requestId/decline',
+  validateRequest(InputRequestIdParamSchema, 'params'),
+  validateRequest(DeclineInputRequestSchema, 'body'),
+  requireModule('WORK_ORDERS', 1),
+  workOrdersController.declineInputRequest,
+);
+
+/**
+ * POST /api/work-orders/:id/input-requests/:requestId/cancel
+ * The requester withdraws it, before the first answer (checked in the service).
+ */
+router.post(
+  '/:id/input-requests/:requestId/cancel',
+  validateRequest(InputRequestIdParamSchema, 'params'),
+  requireModule('WORK_ORDERS', 1),
+  workOrdersController.cancelInputRequest,
 );
 
 /**

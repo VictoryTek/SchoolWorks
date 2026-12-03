@@ -59,7 +59,9 @@ export const getDateCounts = async (req: AuthRequest, res: Response): Promise<vo
       return;
     }
     const fromDate = new Date(from);
-    const toDate   = new Date(to);
+    // Trips are stored at noon on their date, so a plain YYYY-MM-DD end date (which parses
+    // to midnight) must cover that whole day, or trips ON the end date are never counted.
+    const toDate   = new Date(/^\d{4}-\d{2}-\d{2}$/.test(to) ? `${to}T23:59:59.999Z` : to);
     // Clamp range to max 366 days to prevent abuse
     const maxMs = 366 * 24 * 60 * 60 * 1000;
     if (toDate.getTime() - fromDate.getTime() > maxMs) {

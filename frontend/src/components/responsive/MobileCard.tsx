@@ -9,7 +9,7 @@
  * Expand state is controlled by the parent (via `expanded`/`onToggle`) so
  * that a list of cards can enforce only one being open at a time.
  */
-import { ReactNode } from 'react';
+import { CSSProperties, ReactNode } from 'react';
 import type { Column } from './ResponsiveTable';
 
 interface MobileCardProps<T> {
@@ -17,6 +17,8 @@ interface MobileCardProps<T> {
   columns: Column<T>[];
   onRowClick?: (row: T) => void;
   rowActions?: (row: T) => ReactNode;
+  /** Inline style for this card (the table's `getRowStyle`, already evaluated for the row). */
+  rowStyle?: CSSProperties;
   collapsible?: boolean;
   /** Current expand state when `collapsible` is set. */
   expanded?: boolean;
@@ -29,6 +31,7 @@ export function MobileCard<T>({
   columns,
   onRowClick,
   rowActions,
+  rowStyle,
   collapsible = false,
   expanded = false,
   onToggle,
@@ -67,6 +70,7 @@ export function MobileCard<T>({
   return (
     <div
       className={`mobile-card${collapsible ? ' mobile-card--collapsible' : ''}`}
+      style={rowStyle}
       onClick={handleClick}
       role={handleClick ? 'button' : undefined}
       tabIndex={handleClick ? 0 : undefined}

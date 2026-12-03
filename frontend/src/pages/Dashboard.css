@@ -169,3 +169,383 @@
   .grid-cols-4,
   .grid-cols-3 { grid-template-columns: 1fr; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Customizable dashboard
+   .card is also styled in global.css and App.css at the same specificity, and MUI's
+   emotion styles are injected after this file, so the rules below target
+   `.dashboard-card-frame > …` (two classes) and never depend on stylesheet order.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* "Reset layout" shares the description line so showing it never moves the cards */
+.page-description-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2rem;
+}
+
+.page-description-row .page-description {
+  margin: 0;
+}
+
+.page-description-row .dashboard-reset {
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.page-description-row .dashboard-reset-error {
+  font-size: 0.8125rem;
+  color: #dc2626;
+  margin-left: auto;
+}
+
+/* Rows are a FIXED height: a card can never stretch the cards beside or below it.
+   Anything that doesn't fit scrolls inside its own card. */
+.dashboard-grid {
+  display: grid;
+  grid-auto-flow: row dense;
+  grid-auto-rows: 270px;
+  gap: 24px;
+}
+
+.dashboard-card-frame {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dashboard-card-frame.is-dragging {
+  opacity: 0.35;
+}
+
+.dashboard-card-frame > .card,
+.dashboard-card-frame > .todo-card {
+  height: 100%;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 0;
+}
+
+.dashboard-card-frame > .card {
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* Hover outline for every card (no lift: the corner tools would make it jump).
+   Keyed to the FRAME's hover, not the card's: the options pill is a sibling of the card,
+   so hovering the pill must not switch the outline off just as the user reaches for it. */
+.dashboard-card-frame > .card:hover {
+  transform: none;
+}
+
+.dashboard-card-frame:hover > .card,
+.dashboard-card-frame:hover > .todo-card {
+  border-color: var(--primary-blue-light);
+  box-shadow: var(--shadow-xl);
+}
+
+.dashboard-card-frame:hover > .card::before {
+  opacity: 1;
+}
+
+.dashboard-card-frame:hover > .card .feature-icon {
+  transform: scale(1.05);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+}
+
+.dashboard-card-frame > .todo-card {
+  position: relative;
+  transition: border-color var(--transition-base), box-shadow var(--transition-base);
+}
+
+.dashboard-card-frame > .todo-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--primary-blue), var(--primary-blue-light));
+  opacity: 0;
+  transition: opacity var(--transition-base);
+  pointer-events: none;
+}
+
+.dashboard-card-frame:hover > .todo-card::before {
+  opacity: 1;
+}
+
+/* Keep card headers clear of the options pill in the top-right corner */
+.dashboard-card-frame .dashboard-card-header.dashboard-header-reserve {
+  padding-right: 3rem;
+}
+
+.dashboard-card-frame .todo-card-header.dashboard-header-reserve {
+  padding-right: 4.5rem;
+}
+
+/* Card options: a pill INSIDE the card's top-right corner, visible only on hover */
+.dashboard-card-frame > .dashboard-card-tools {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  padding: 0 2px;
+  border-radius: 999px;
+  border: 1px solid var(--slate-200);
+  background: var(--slate-50);
+  box-shadow: var(--shadow-sm);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition-fast);
+}
+
+.dashboard-card-frame .dashboard-card-tools .MuiIconButton-root {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--slate-600);
+}
+
+.dashboard-card-frame:hover > .dashboard-card-tools,
+.dashboard-card-frame.tools-open > .dashboard-card-tools,
+.dashboard-card-frame.tools-shown > .dashboard-card-tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Keyboard focus only (NOT :focus-within: a mouse click leaves focus on the button and the
+   pill would stay visible after the pointer leaves). Its own rule so a browser without
+   :has() ignores just this one. */
+.dashboard-card-frame:has(:focus-visible) > .dashboard-card-tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.dashboard-card-frame.is-dragging > .dashboard-card-tools {
+  opacity: 0;
+}
+
+/* Touch screens can't hover: a "..." button in the same corner reveals the pill */
+.dashboard-card-frame > .dashboard-card-more {
+  display: none;
+}
+
+@media (hover: none) {
+  .dashboard-card-frame > .dashboard-card-more {
+    display: inline-flex;
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    z-index: 3;
+    width: 32px;
+    height: 32px;
+  }
+
+  /* Touch browsers can leave :hover stuck on a tapped card; only the "..." button reveals the pill here */
+  .dashboard-card-frame:hover:not(.tools-shown):not(.tools-open) > .dashboard-card-tools {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Stacked under the "..." button, along the card's right edge, so it never covers
+     the title or the To-Do "Add" button (the header keeps that space clear). */
+  .dashboard-card-frame > .dashboard-card-tools {
+    top: 40px;
+    right: 6px;
+    flex-direction: column;
+    padding: 2px 0;
+    border-radius: 18px;
+  }
+
+  .dashboard-card-frame .dashboard-card-tools .MuiIconButton-root {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* Module card: header, numbers, breakdown lists */
+.dashboard-card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+.dashboard-card-header .feature-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  margin-bottom: 0;
+  flex-shrink: 0;
+}
+
+.dashboard-card-header .feature-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.dashboard-card-heading {
+  min-width: 0;
+}
+
+.dashboard-card-heading h3 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 0 0 0.25rem;
+  color: var(--slate-900);
+}
+
+.dashboard-card-heading p {
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 0;
+  color: var(--slate-600);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.dashboard-card-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.dashboard-card-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--slate-600);
+}
+
+/* 1x1 and wide: every number in ONE row, equal widths */
+.dashboard-stats {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+/* Tall: three numbers per row */
+.dashboard-module-card.is-tall .dashboard-stats {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(4.25rem, auto);
+}
+
+.dashboard-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 0.5rem 0.25rem;
+  text-align: center;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--slate-200);
+  background: var(--slate-50);
+}
+
+.dashboard-stat-value {
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--slate-900);
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-stat-label {
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  color: var(--slate-600);
+  overflow-wrap: anywhere;
+}
+
+.dashboard-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.dashboard-module-card.is-wide .dashboard-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 1rem;
+}
+
+.dashboard-detail-group h4 {
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--slate-600);
+}
+
+.dashboard-detail-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dashboard-detail-group li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+  font-size: 0.8125rem;
+  color: var(--slate-900);
+  border-bottom: 1px solid var(--slate-200);
+}
+
+.dashboard-detail-group li span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--slate-600);
+}
+
+.dashboard-module-card > .btn {
+  width: 100%;
+  flex-shrink: 0;
+  margin-top: auto;
+}
+
+/* The Field Trip calendar fills its card */
+.dashboard-calendar-card {
+  overflow: hidden;
+}
+
+/* The picked-up card while dragging */
+.dashboard-drag-ghost {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-radius: var(--radius-xl);
+  border: 2px dashed var(--primary-blue);
+  background: var(--slate-100);
+  color: var(--slate-900);
+  font-weight: 600;
+  box-shadow: var(--shadow-xl);
+  cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-card-frame > .dashboard-card-tools,
+  .dashboard-card-frame > .todo-card,
+  .dashboard-card-frame > .todo-card::before {
+    transition: none;
+  }
+}

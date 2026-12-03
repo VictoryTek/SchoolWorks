@@ -44,6 +44,36 @@ export function useWorkOrder(
 }
 
 // ---------------------------------------------------------------------------
+// useWorkOrderIdByNumber (TECH-2026-0001 → id)
+// ---------------------------------------------------------------------------
+
+export function useWorkOrderIdByNumber(number: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.workOrders.byNumber(number ?? ''),
+    queryFn:  () => workOrderService.resolveNumber(number!),
+    enabled:  !!number,
+    // The app-wide default retries failures 3 times with backoff; a 404 (unknown
+    // number) or 400 would just sit on the spinner for several seconds.
+    retry: false,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Work order groups
+// ---------------------------------------------------------------------------
+
+/** Active groups (the groups panel). `enabled` keeps level < 3 users from calling the level-3 endpoint. */
+export function useWorkOrderGroups(enabled = true, includeClosed = false) {
+  return useQuery({
+    queryKey: queryKeys.workOrders.groupList(includeClosed),
+    queryFn:  () => workOrderService.getGroups(includeClosed),
+    enabled,
+    // Groups change when work orders do; the work order list polls, so poll alongside it.
+    refetchInterval: 60_000,
+  });
+}
+
+// ---------------------------------------------------------------------------
 // useWorkOrderStats
 // ---------------------------------------------------------------------------
 

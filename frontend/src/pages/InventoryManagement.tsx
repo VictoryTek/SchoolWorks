@@ -229,6 +229,7 @@ export const InventoryManagement = () => {
 
   const activeFilterCount =
     (filters.status ? 1 : 0) + (filters.isDisposed ? 1 : 0) + (filters.fundingSourceId ? 1 : 0);
+  const filtersActive = !!filters.search || activeFilterCount > 0;
 
   const columns: Column<InventoryItem>[] = [
     {
@@ -620,14 +621,16 @@ export const InventoryManagement = () => {
                         ))}
                       </PlainSelect>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                      <button
-                        onClick={() => { updateFilters({ search: '', status: undefined, isDisposed: false, fundingSourceId: undefined }); setFilterDrawerOpen(false); }}
-                        className="btn btn-secondary btn-sm"
-                      >
-                        Clear Filters
-                      </button>
-                    </div>
+                    {filtersActive && (
+                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <button
+                          onClick={() => { updateFilters({ search: '', status: undefined, isDisposed: false, fundingSourceId: undefined }); setFilterDrawerOpen(false); }}
+                          className="btn btn-secondary btn-sm"
+                        >
+                          Clear Filters
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -685,14 +688,16 @@ export const InventoryManagement = () => {
                   </PlainSelect>
                 </div>
               </Box>
-              <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'flex-end' }}>
-                <button
-                  onClick={() => updateFilters({ search: '', status: undefined, isDisposed: false, fundingSourceId: undefined })}
-                  className="btn btn-secondary btn-sm"
-                >
-                  Clear Filters
-                </button>
-              </div>
+              {filtersActive && (
+                <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'flex-end' }}>
+                  <button
+                    onClick={() => updateFilters({ search: '', status: undefined, isDisposed: false, fundingSourceId: undefined })}
+                    className="btn btn-secondary btn-sm"
+                  >
+                    Clear Filters
+                  </button>
+                </div>
+              )}
             </Paper>
           )}
 

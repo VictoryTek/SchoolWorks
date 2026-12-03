@@ -39,11 +39,20 @@ export class FuelTankService {
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     });
 
+    return this.withLiveFill(tanks);
+  }
+
+  /**
+   * Replaces each tank's `currentFillGallons` with the live level: initial fill + all
+   * deliveries - all fuel dispensed, kept between empty and full. Computed in two groupBy
+   * queries (avoids relying solely on the denormalized currentFillGallons, which may be
+   * stale after edits or deletes of consumption entries).
+   */
+  async withLiveFill<
+    T extends { id: string; capacityGallons: Prisma.Decimal; initialFillGallons: Prisma.Decimal; currentFillGallons: Prisma.Decimal },
+  >(tanks: T[]): Promise<T[]> {
     if (tanks.length === 0) return tanks;
 
-    // Compute live fill levels for all tanks in two groupBy queries (avoids
-    // relying solely on the denormalized currentFillGallons which may be stale
-    // after edits or deletes of consumption entries).
     const tankIds = tanks.map((t) => t.id);
     const [deliverySums, consumptionByUnit] = await Promise.all([
       this.prisma.fuelTankDelivery.groupBy({
@@ -76,7 +85,7 @@ export class FuelTankService {
       const initial   = Number(tank.initialFillGallons ?? 0);
       const liveFill  = Math.max(0, Math.min(cap, initial + delivered - consumed));
       return { ...tank, currentFillGallons: liveFill as unknown as Prisma.Decimal };
-    });
+    }) as T[];
   }
 
   async getById(tankId: string) {

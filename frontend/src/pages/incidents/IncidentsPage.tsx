@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFilterParams } from '@/hooks/useFilterParams';
 import { useAutoFocusSearch } from '@/hooks/useAutoFocusSearch';
+import { ClearFiltersButton } from '@/components/common/ClearFiltersButton';
 import {
   Alert,
   Box,
@@ -24,9 +25,16 @@ import { PageBackButton } from '../../components/layout/PageBackButton';
 // Chip helpers
 // ---------------------------------------------------------------------------
 
-const INTENT_COLORS: Record<IncidentIntent, 'info' | 'error'> = {
-  accidental:  'info',
-  intentional: 'error',
+const INTENT_COLORS: Record<IncidentIntent, 'info' | 'error' | 'default'> = {
+  accidental:      'info',
+  intentional:     'error',
+  not_user_caused: 'default',
+};
+
+const INTENT_LABELS: Record<IncidentIntent, string> = {
+  accidental:      'Accidental',
+  intentional:     'Intentional',
+  not_user_caused: 'Not User-Caused',
 };
 
 const WORKFLOW_STEP_COLORS: Partial<Record<IncidentWorkflowStep | string, 'warning' | 'default' | 'primary' | 'secondary' | 'success' | 'error'>> = {
@@ -43,7 +51,7 @@ function IntentChip({ intent }: { intent: IncidentIntent | null }) {
   return (
     <Chip
       size="small"
-      label={intent.charAt(0).toUpperCase() + intent.slice(1)}
+      label={INTENT_LABELS[intent]}
       color={INTENT_COLORS[intent]}
     />
   );
@@ -90,6 +98,14 @@ export default function IncidentsPage() {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => setDebouncedSearch(val), 300);
   }, [setFilters]);
+
+  // Also resets the debounced search and cancels its pending timer, or the query
+  // would keep using the old search text.
+  const clearFilters = () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    setDebouncedSearch('');
+    setFilters({ search: '', page: '0' });
+  };
 
   // If arriving with prefill params (e.g. from Checkout page), redirect straight to wizard
   useEffect(() => {
@@ -200,7 +216,7 @@ export default function IncidentsPage() {
       </Box>
 
       {/* Search */}
-      <Box sx={{ mb: 2 }}>
+      <Box sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <TextField
           inputRef={searchRef}
           size="small"
@@ -216,6 +232,7 @@ export default function IncidentsPage() {
             ),
           }}
         />
+        <ClearFiltersButton active={!!search} onClear={clearFilters} />
       </Box>
 
       {/* Table (desktop) / Card list (mobile) */}

@@ -33,6 +33,7 @@ import type {
   TankFuelType,
   FuelTankLevelInfo,
 } from '../types/transportation.types';
+import type { FuelReportDto, FuelReportParams } from '../types/fuelReport.types';
 
 // ---------------------------------------------------------------------------
 // Transportation Units
@@ -352,6 +353,17 @@ export const reportApi = {
     const res = await api.get<MonthlyFuelReport>('/transportation/reports/monthly-fuel', {
       params: { month },
     });
+    return res.data;
+  },
+
+  /** The Fuel Reports page: one response for all three tabs. Only sends the dates a custom range needs. */
+  getFuelReport: async (params: FuelReportParams): Promise<FuelReportDto> => {
+    const query: Record<string, string> = { range: params.range };
+    if (params.range === 'custom') {
+      if (params.startDate) query.startDate = params.startDate;
+      if (params.endDate) query.endDate = params.endDate;
+    }
+    const res = await api.get<FuelReportDto>('/transportation/reports/fuel', { params: query });
     return res.data;
   },
 

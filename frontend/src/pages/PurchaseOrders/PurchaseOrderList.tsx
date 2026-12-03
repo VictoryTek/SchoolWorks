@@ -41,6 +41,7 @@ import AccessDenied from '@/pages/AccessDenied';
 import { useAuthStore } from '@/store/authStore';
 import { ResponsiveTable, MobileFilterBar, Column } from '@/components/responsive';
 import { useIsMobile } from '@/hooks/useResponsive';
+import { ClearFiltersButton } from '@/components/common/ClearFiltersButton';
 import {
   PO_STATUSES,
   PO_STATUS_LABELS,
@@ -143,6 +144,12 @@ export default function PurchaseOrderList() {
   const page               = Number(filters.page) || 0;
   const rowsPerPage        = Number(filters.rows) || 25;
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
+
+  // The tab is navigation, not a filter, so it is neither counted nor reset.
+  const filtersActive = !!(statusFilter || search || dateFrom || dateTo || fiscalYearFilter || workflowTypeFilter);
+  const clearFilters = () => {
+    setFilters({ status: '', search: '', from: '', to: '', fiscalYear: '', workflow: '', page: '0' });
+  };
 
   const isMobile = useIsMobile();
 
@@ -442,24 +449,10 @@ export default function PurchaseOrderList() {
                   <MenuItem value="standard">Standard</MenuItem>
                   <MenuItem value="food_service">Food Service</MenuItem>
                 </Select>
-                <Button
-                  size="small"
-                  variant="text"
-                  onClick={() => {
-                    setFilters({
-                      status: '',
-                      search: '',
-                      from: '',
-                      to: '',
-                      fiscalYear: '',
-                      workflow: '',
-                      page: '0',
-                    });
-                    setFilterDrawerOpen(false);
-                  }}
-                >
-                  Clear Filters
-                </Button>
+                <ClearFiltersButton
+                  active={filtersActive}
+                  onClear={() => { clearFilters(); setFilterDrawerOpen(false); }}
+                />
               </Box>
             </Paper>
           )}
@@ -535,25 +528,7 @@ export default function PurchaseOrderList() {
               <MenuItem value="standard">Standard</MenuItem>
               <MenuItem value="food_service">Food Service</MenuItem>
             </Select>
-            {(statusFilter || search || dateFrom || dateTo || fiscalYearFilter || workflowTypeFilter) && (
-              <Button
-                size="small"
-                variant="text"
-                onClick={() => {
-                  setFilters({
-                    status: '',
-                    search: '',
-                    from: '',
-                    to: '',
-                    fiscalYear: '',
-                    workflow: '',
-                    page: '0',
-                  });
-                }}
-              >
-                Clear Filters
-              </Button>
-            )}
+            <ClearFiltersButton active={filtersActive} onClear={clearFilters} />
           </Box>
         </Paper>
       )}

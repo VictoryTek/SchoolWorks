@@ -20,22 +20,27 @@ import {
   Button,
   Chip,
   Divider,
+  FormControlLabel,
   InputAdornment,
   ListSubheader,
   MenuItem,
   Paper,
   Select,
+  Switch,
   TablePagination,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,
   Typography,
+  alpha,
+  useTheme,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import SearchIcon from '@mui/icons-material/Search';
 import ConfirmationNumberIcon from '@mui/icons-material/ConfirmationNumber';
 import CalendarTodayIcon from '@mui/icons-material/CalendarToday';
+import GroupWorkIcon from '@mui/icons-material/GroupWork';
 import { useQuery } from '@tanstack/react-query';
 import { useWorkOrderList } from '@/hooks/queries/useWorkOrders';
 import { useLocations } from '@/hooks/queries/useLocations';
@@ -44,11 +49,14 @@ import { useAuthStore } from '@/store/authStore';
 import { WorkOrderStatusChip } from '@/components/work-orders/WorkOrderStatusChip';
 import { WorkOrderPriorityChip } from '@/components/work-orders/WorkOrderPriorityChip';
 import { InputRequestedPanel } from '@/components/work-orders/InputRequestedPanel';
+import { WorkOrderGroupsPanel } from '@/components/work-orders/WorkOrderGroupsPanel';
+import { CreateWorkOrderGroupDialog } from '@/components/work-orders/CreateWorkOrderGroupDialog';
 import settingsService from '@/services/settingsService';
 import { queryKeys } from '@/lib/queryKeys';
 import AccessDenied from '@/pages/AccessDenied';
 import { ResponsiveTable, MobileFilterBar, Column } from '@/components/responsive';
 import { useIsMobile } from '@/hooks/useResponsive';
+import { ClearFiltersButton } from '@/components/common/ClearFiltersButton';
 import { PageBackButton } from '@/components/layout/PageBackButton';
 import type { WorkOrderQuery, WorkOrderDepartment, WorkOrderPriority, WorkOrderStatus, WorkOrderSummary, WorkOrderSortField } from '@/types/work-order.types';
 
@@ -83,6 +91,7 @@ const COLUMN_BY_SORT_FIELD = Object.fromEntries(
 
 export default function WorkOrderListPage() {
   const navigate = useNavigate();
+  const theme = useTheme();
   const { user } = useAuthStore();
 
   // Filter state — lives in the URL so Back from a work order returns to this view
@@ -100,6 +109,8 @@ export default function WorkOrderListPage() {
     locationChosen: '',
     departmentLocation: '',
     fiscalYear: '',
+    // '1' = leave work orders that are in a group out of the table (the groups panel shows them)
+    hideGrouped: '',
     page: '0',
     rows: '25',
     sortBy: 'createdAt',
@@ -107,6 +118,11 @@ export default function WorkOrderListPage() {
   });
 
   const search = filters.search;
+  // Groups are a level 3+ tool (the backend enforces it; this only decides what to show).
+  const canGroup = (user?.permLevels?.WORK_ORDERS ?? 0) >= 3;
+  // Users who cannot see the groups panel also have no switch to undo this, so a shared
+  // ?hideGrouped=1 link must not hide their grouped tickets (nor count as an active filter).
+  const hideGrouped = canGroup && filters.hideGrouped === '1';
   const department = filters.department as WorkOrderDepartment | '';
   const statusBucket: StatusBucket =
     filters.status === 'closed' || filters.status === 'longTerm' ? filters.status : 'open';
@@ -121,6 +137,7 @@ export default function WorkOrderListPage() {
   const sortOrder = filters.sortOrder === 'asc' ? 'asc' : 'desc';
 
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
+  const [groupDialogOpen, setGroupDialogOpen] = useState(false);
   const defaultLocationApplied = useRef(false);
 
   const isMobile = useIsMobile();
@@ -186,6 +203,7 @@ export default function WorkOrderListPage() {
     ...(locationFilter && { officeLocationId: locationFilter }),
     ...(departmentLocationFilter && { departmentLocationId: departmentLocationFilter }),
     ...(activeFiscalYear && { fiscalYear: activeFiscalYear }),
+    ...(hideGrouped && { ungroupedOnly: true }),
     sortBy,
     sortOrder,
   };
@@ -217,6 +235,11 @@ export default function WorkOrderListPage() {
       render: (wo) => (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
           <span style={{ fontWeight: 600, color: 'var(--primary)' }}>{wo.workOrderNumber}</span>
+          {wo.group && (
+            <Tooltip title={`Group: ${wo.group.name}`}>
+              <Chip label="Grouped" size="small" variant="outlined" sx={{ whiteSpace: 'nowrap' }} />
+            </Tooltip>
+          )}
           {wo.notInInventory && (
             <Chip label="Not in Inventory" size="small" color="warning" sx={{ whiteSpace: 'nowrap' }} />
           )}
@@ -329,7 +352,48 @@ export default function WorkOrderListPage() {
 
   const activeFilterCount =
     (department ? 1 : 0) + (priority ? 1 : 0) +
-    (locationFilter ? 1 : 0) + (departmentLocationFilter ? 1 : 0) + (fiscalYearFilter ? 1 : 0);
+    (locationFilter ? 1 : 0) + (departmentLocationFilter ? 1 : 0) + (fiscalYearFilter ? 1 : 0) +
+    (hideGrouped ? 1 : 0);
+
+  // "Active" means differs from this page's own defaults; page, rows and sort don't count.
+  const defaultDepartment = user?.permLevels?.defaultWorkOrderDepartment ?? '';
+  const filtersActive =
+    !!search || department !== defaultDepartment || statusBucket !== 'open' ||
+    !!priority || !!locationFilter || !!departmentLocationFilter || !!fiscalYearFilter || hideGrouped;
+
+  // One setFilters call (React Router does not queue successive URL updates).
+  // locationChosen '1' keeps "All Locations" sticky: without it a non-admin
+  // technician's home-school default would be re-applied on the next reload.
+  const clearFilters = () => {
+    setFilters({
+      search: '',
+      department: defaultDepartment,
+      status: 'open',
+      priority: '',
+      location: '',
+      locationChosen: '1',
+      departmentLocation: '',
+      fiscalYear: '',
+      hideGrouped: '',
+      page: '0',
+      sortBy: 'createdAt',
+      sortOrder: 'desc',
+    });
+  };
+
+  const hideGroupedSwitch = (
+    <FormControlLabel
+      control={
+        <Switch
+          size="small"
+          checked={hideGrouped}
+          onChange={(e) => setFilters({ hideGrouped: e.target.checked ? '1' : '', page: '0' })}
+        />
+      }
+      label={<Typography variant="body2">Hide grouped tickets</Typography>}
+      sx={{ m: 0 }}
+    />
+  );
 
   return (
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
@@ -377,17 +441,34 @@ export default function WorkOrderListPage() {
             />
           )}
         </Box>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => navigate('/work-orders/new')}
-          sx={{ ...(isMobile && { width: '100%' }) }}
-        >
-          New Work Order
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', ...(isMobile && { width: '100%' }) }}>
+          {canGroup && (
+            <Button
+              variant="outlined"
+              startIcon={<GroupWorkIcon />}
+              onClick={() => setGroupDialogOpen(true)}
+              sx={{ ...(isMobile && { flex: 1 }) }}
+            >
+              Group tickets
+            </Button>
+          )}
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => navigate('/work-orders/new')}
+            sx={{ ...(isMobile && { flex: 1 }) }}
+          >
+            New Work Order
+          </Button>
+        </Box>
       </Box>
 
       <InputRequestedPanel />
+      <WorkOrderGroupsPanel />
+
+      {groupDialogOpen && (
+        <CreateWorkOrderGroupDialog filters={query} onClose={() => setGroupDialogOpen(false)} />
+      )}
 
       {/* Filter bar */}
       {isMobile ? (
@@ -488,28 +569,11 @@ export default function WorkOrderListPage() {
                   <ToggleButton value="asc">Ascending</ToggleButton>
                   <ToggleButton value="desc">Descending</ToggleButton>
                 </ToggleButtonGroup>
-                <Button
-                  size="small"
-                  variant="text"
-                  onClick={() => {
-                    setFilters({
-                      search: '',
-                      department: '',
-                      status: 'open',
-                      priority: '',
-                      location: '',
-                      locationChosen: '',
-                      departmentLocation: '',
-                      fiscalYear: '',
-                      page: '0',
-                      sortBy: 'createdAt',
-                      sortOrder: 'desc',
-                    });
-                    setFilterDrawerOpen(false);
-                  }}
-                >
-                  Clear Filters
-                </Button>
+                {canGroup && hideGroupedSwitch}
+                <ClearFiltersButton
+                  active={filtersActive}
+                  onClear={() => { clearFilters(); setFilterDrawerOpen(false); }}
+                />
               </Box>
             </Paper>
           )}
@@ -623,6 +687,10 @@ export default function WorkOrderListPage() {
               ))}
             </Select>
           )}
+
+          {canGroup && hideGroupedSwitch}
+
+          <ClearFiltersButton active={filtersActive} onClear={clearFilters} />
         </Box>
       )}
 
@@ -640,6 +708,15 @@ export default function WorkOrderListPage() {
           rows={rows}
           getRowKey={(wo) => wo.id}
           onRowClick={(wo) => handleRowClick(wo.id)}
+          // Green tint + left border while the viewer is still waiting on someone's input
+          getRowStyle={(wo) =>
+            wo.hasOutgoingInputRequest
+              ? {
+                  backgroundColor: alpha(theme.palette.inputRequest.main, 0.08),
+                  borderLeft: `4px solid ${theme.palette.inputRequest.main}`,
+                }
+              : undefined
+          }
           collapsible
           loading={isLoading}
           emptyMessage="No work orders found."

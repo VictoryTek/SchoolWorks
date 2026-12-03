@@ -69,6 +69,44 @@ export interface UserSearchResult {
 }
 
 /**
+ * Display-only user shape for the Device Management user directory.
+ * Deliberately excludes role, entraId, isActive, timestamps and room assignments.
+ */
+export interface UserDirectoryItem {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  displayName: string | null;
+  email: string;
+  jobTitle: string | null;
+  department: string | null;
+  officeLocation: string | null;
+  gradeLevel: string | null;
+  employeeId: string | null;
+}
+
+export interface UserDirectoryQuery {
+  page: number;
+  limit: number;
+  search: string;
+  accountType?: 'student' | 'staff';
+}
+
+export interface PaginatedUserDirectory {
+  users: UserDirectoryItem[];
+  pagination: {
+    page: number;
+    limit: number;
+    totalCount: number;
+    totalPages: number;
+  };
+}
+
+const STUDENT_EMAIL_SUFFIX = '@students.ocboe.com';
+const STAFF_EMAIL_SUFFIX = '@ocboe.com';
+const MAX_DIRECTORY_SEARCH_WORDS = 5;
+
+/**
  * Supervisor assignment data
  */
 export interface SupervisorAssignment {
@@ -681,6 +719,72 @@ export class UserService {
     });
 
     return users;
+  }
+
+  /**
+   * Paginated, display-safe list of active users for the Device Management Checkouts
+   * "Users" tab — reachable with Device Management access, unlike the admin-only
+   * findAll(). Returns display fields only (see UserDirectoryItem).
+   *
+   * Every whitespace-separated word of `search` (up to 5) must match at least one of
+   * email / first name / last name / display name / employee-ID prefix, so "Jane Doe"
+   * finds Jane Doe — a single OR over the whole phrase would not.
+   * @param query - Page, limit, search text and optional student/staff filter
+   * @returns One page of users plus pagination totals
+   */
+  async findAllForDirectory(query: UserDirectoryQuery): Promise<PaginatedUserDirectory> {
+    const { page, limit, search, accountType } = query;
+
+    const and: Prisma.UserWhereInput[] = [];
+
+    for (const word of search.split(/\s+/).filter(Boolean).slice(0, MAX_DIRECTORY_SEARCH_WORDS)) {
+      and.push({
+        OR: [
+          { email: { contains: word, mode: 'insensitive' } },
+          { firstName: { contains: word, mode: 'insensitive' } },
+          { lastName: { contains: word, mode: 'insensitive' } },
+          { displayName: { contains: word, mode: 'insensitive' } },
+          { employeeId: { startsWith: word, mode: 'insensitive' } },
+        ],
+      });
+    }
+
+    if (accountType === 'student') {
+      and.push({ email: { endsWith: STUDENT_EMAIL_SUFFIX, mode: 'insensitive' } });
+    } else if (accountType === 'staff') {
+      and.push({ email: { endsWith: STAFF_EMAIL_SUFFIX, mode: 'insensitive' } });
+      and.push({ NOT: { email: { endsWith: STUDENT_EMAIL_SUFFIX, mode: 'insensitive' } } });
+    }
+
+    const where: Prisma.UserWhereInput = { isActive: true, ...(and.length > 0 && { AND: and }) };
+
+    const [totalCount, users] = await Promise.all([
+      this.prisma.user.count({ where }),
+      this.prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          displayName: true,
+          email: true,
+          jobTitle: true,
+          department: true,
+          officeLocation: true,
+          gradeLevel: true,
+          employeeId: true,
+        },
+        // id as the last key keeps paging stable when names tie.
+        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
+
+    return {
+      users,
+      pagination: { page, limit, totalCount, totalPages: Math.ceil(totalCount / limit) },
+    };
   }
 
   /**

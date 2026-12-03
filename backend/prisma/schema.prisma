@@ -317,6 +317,7 @@ model OfficeLocation {
   purchase_orders         purchase_orders[] @relation("POOfficeLocation")
   tickets                 Ticket[]
   ticketsAsDepartment     Ticket[]          @relation("TicketDepartmentLocation")
+  ticketGroups            TicketGroup[]
   transportationRequests  TransportationRequest[]
   deviceAssignments       DeviceAssignment[]
   deviceCarts             DeviceCart[]
@@ -551,6 +552,9 @@ model User {
   reportedTickets                                           Ticket[]               @relation("TicketReporter")
   assignedTickets                                           Ticket[]               @relation("TicketAssignee")
   ticketComments                                            TicketComment[]        @relation("TicketCommentAuthor")
+  ticketGroupsCreated                                       TicketGroup[]          @relation("TicketGroupCreator")
+  todoItems                                                 TodoItem[]             @relation("TodoItemOwner")
+  dashboardCardLayouts                                      DashboardCardLayout[]  @relation("DashboardCardLayoutOwner")
   ticketViews                                               TicketView[]           @relation("TicketViewer")
   requestSectionViews                                       RequestSectionView[]   @relation("RequestSectionViewer")
   inputRequestsMade                                         TicketInputRequest[]   @relation("InputRequestRequester")
@@ -581,6 +585,7 @@ model User {
   chargerAssignments             ChargerAssignment[]  @relation("ChargerAssignmentUser")
   chargerAssignmentsCheckedOutBy ChargerAssignment[]  @relation("ChargerAssignmentCheckedOutBy")
   chargerAssignmentsReturnedBy   ChargerAssignment[]  @relation("ChargerAssignmentReturnedBy")
+  chargerReplacementsMade        ChargerReplacement[] @relation("ChargerReplacementBy")
   damageIncidentsInvolved       DamageIncident[]      @relation("DamageIncidentUser")
   damageIncidentsReported       DamageIncident[]      @relation("DamageIncidentReporter")
   damageIncidentsResolved       DamageIncident[]      @relation("DamageIncidentResolver")
@@ -1050,6 +1055,101 @@ enum TicketPriority {
   URGENT
 }
 
+/// How a work order group was seeded. Descriptive only: all three create the same
+/// TicketGroup, and membership is a snapshot taken at creation.
+enum TicketGroupType {
+  CATEGORY
+  SUBMITTER
+  MANUAL
+}
+
+/// A named bundle of related work orders (one underlying issue, many reports).
+/// A ticket belongs to at most one group (Ticket.groupId). The group stays active
+/// until every member is CLOSED (closedAt is stamped) or a manager disbands it.
+model TicketGroup {
+  id               String          @id @default(uuid())
+  name             String
+  groupType        TicketGroupType
+  fiscalYear       String
+  createdById      String
+  createdBy        User            @relation("TicketGroupCreator", fields: [createdById], references: [id])
+  /// Set only when every seed ticket shares one location — used for the label.
+  officeLocationId String?
+  officeLocation   OfficeLocation? @relation(fields: [officeLocationId], references: [id], onDelete: SetNull)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  /// Stamped when the last open member is closed; cleared if a member is reopened.
+  closedAt         DateTime?
+  tickets          Ticket[]
+
+  @@index([createdById])
+  @@index([officeLocationId])
+  @@index([fiscalYear])
+  @@map("ticket_groups")
+}
+
+enum TodoPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+/// The kinds of record a to-do can point at (the item stores type + id + a label snapshot).
+enum TodoLinkType {
+  WORK_ORDER
+  PURCHASE_ORDER
+  FIELD_TRIP
+  TRANSPORTATION_REQUEST
+  INCIDENT
+}
+
+/// A private, per-user to-do (dashboard card). Never shared: every query is scoped by userId.
+model TodoItem {
+  id           String        @id @default(uuid())
+  userId       String
+  title        String        @db.VarChar(200)
+  notes        String?       @db.Text
+  priority     TodoPriority  @default(MEDIUM)
+  /// Palette key (red, orange, ...), validated by Zod; never a hex so theming stays in the UI.
+  color        String?       @db.VarChar(20)
+  isPinned     Boolean       @default(false)
+  /// Calendar date (YYYY-MM-DD), compared in the app timezone.
+  dueDate      DateTime?     @db.Date
+  /// Hidden from the Open list until this moment; decided at read time, no job needed.
+  snoozedUntil DateTime?
+  completedAt  DateTime?
+  /// Last time this item was included in a reminder digest (job idempotence).
+  remindedAt   DateTime?
+  linkType     TodoLinkType?
+  linkId       String?
+  linkLabel    String?       @db.VarChar(200)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  user         User          @relation("TodoItemOwner", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, completedAt])
+  @@index([linkType, linkId])
+  @@map("todo_items")
+}
+
+/// One row per card on a user's dashboard (order + size). No rows = use the default layout.
+model DashboardCardLayout {
+  id        String   @id @default(uuid())
+  userId    String
+  /// Card key from the shared allow-list (todo, inventory, workOrders, ...); validated by Zod.
+  cardId    String   @db.VarChar(40)
+  position  Int
+  colSpan   Int
+  rowSpan   Int
+  updatedAt DateTime @updatedAt
+  user      User     @relation("DashboardCardLayoutOwner", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cardId])
+  @@index([userId])
+  @@map("dashboard_card_layouts")
+}
+
 enum TechTicketCategory {
   HARDWARE_FAILURE
   SOFTWARE_ISSUE
@@ -1130,6 +1230,10 @@ model Ticket {
   equipmentModel   String?
   equipmentSerial  String?
 
+  // Optional group (a bundle of related work orders); a ticket is in at most one
+  groupId          String?
+  group            TicketGroup?       @relation(fields: [groupId], references: [id], onDelete: SetNull)
+
   // Timestamps
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
@@ -1155,6 +1259,7 @@ model Ticket {
   @@index([department, status])
   @@index([officeLocationId, department, status])
   @@index([categoryId])
+  @@index([groupId])
   @@map("tickets")
 }
 
@@ -1171,6 +1276,9 @@ model TicketComment {
   /// Set when the author edits `body` — drives the "edited" marker. Distinct from
   /// updatedAt, which Prisma also sets on insert and on any non-body write.
   editedAt   DateTime?
+  /// True when this comment was the action that resolved a round of an input request
+  /// (set on every round) — drives its distinct styling in the activity feed.
+  isInputRequestResponse Boolean @default(false)
 
   ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
   author     User     @relation("TicketCommentAuthor", fields: [authorId], references: [id])
@@ -1234,8 +1342,19 @@ model TicketInputRequest {
   requestedOfId String
   message       String?   @db.Text
   createdAt     DateTime  @default(now())
+  /// Set when the recipient clicks "Respond": lifts the read-only lock for the CURRENT round.
+  /// Reset to null every time a round is resolved, so the lock comes back.
+  acknowledgedAt DateTime?
+  /// First time the recipient answered (any resolving action). Never reset: it means
+  /// "has answered at least once", not "is unlocked".
   respondedAt   DateTime?
   dismissedAt   DateTime?
+  /// Recipient said no (only possible before the first answer); the reason is shown to the requester.
+  declinedAt    DateTime?
+  declineReason String?   @db.Text
+  /// Requester withdrew it (only possible before the first answer). Also sets dismissedAt, so a
+  /// cancelled request is archived at once and never returned to any client.
+  cancelledAt   DateTime?
 
   ticket        Ticket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
   requestedBy   User      @relation("InputRequestRequester", fields: [requestedById], references: [id], onDelete: Restrict)
@@ -1243,7 +1362,7 @@ model TicketInputRequest {
 
   @@index([ticketId])
   @@index([requestedOfId, dismissedAt])
-  @@index([requestedById])
+  @@index([requestedById, dismissedAt])
   @@map("ticket_input_requests")
 }
 
@@ -1257,6 +1376,8 @@ model TicketStatusHistory {
   notes       String?
   /// Set when the author edits `notes` — drives the "edited" marker
   notesEditedAt DateTime?
+  /// True when this status change resolved a round of an input request.
+  isInputRequestResponse Boolean @default(false)
 
   ticket      Ticket        @relation(fields: [ticketId], references: [id], onDelete: Cascade)
   changedBy   User          @relation("TicketStatusChangedBy", fields: [changedById], references: [id])
@@ -1275,6 +1396,8 @@ model TicketPriorityHistory {
   changedAt    DateTime        @default(now())
   notes        String?
   notesEditedAt DateTime?
+  /// True when this priority change resolved a round of an input request.
+  isInputRequestResponse Boolean @default(false)
 
   ticket       Ticket          @relation(fields: [ticketId], references: [id], onDelete: Cascade)
   changedBy    User            @relation("TicketPriorityChangedBy", fields: [changedById], references: [id])
@@ -1527,6 +1650,7 @@ model Charger {
   updatedAt      DateTime  @updatedAt
 
   chargerAssignments ChargerAssignment[]
+  replacementsAsOld  ChargerReplacement[]
 
   @@index([status])
   @@map("chargers")
@@ -1555,11 +1679,33 @@ model ChargerAssignment {
   checkedOutByUser User             @relation("ChargerAssignmentCheckedOutBy", fields: [checkoutBy], references: [id])
   returnedByUser   User?            @relation("ChargerAssignmentReturnedBy", fields: [returnedBy], references: [id])
   damageIncidents  DamageIncident[]
+  replacements     ChargerReplacement[]
 
   @@index([chargerId])
   @@index([userId])
   @@index([returnedAt])
   @@map("charger_assignments")
+}
+
+/// One row per time a charger was swapped out mid-checkout. ChargerAssignment is
+/// overwritten in place on replace, so this is the only record of the old
+/// charger and why it was replaced ("broken" or "lost") on the user's history.
+model ChargerReplacement {
+  id                  String   @id @default(uuid())
+  chargerAssignmentId String
+  oldChargerId        String
+  reason              String   // "broken" | "lost"
+  notes               String?
+  replacedBy          String   // User.id — technician who processed the replacement
+  replacedAt          DateTime @default(now())
+
+  chargerAssignment ChargerAssignment @relation(fields: [chargerAssignmentId], references: [id])
+  oldCharger        Charger           @relation(fields: [oldChargerId], references: [id])
+  replacedByUser    User              @relation("ChargerReplacementBy", fields: [replacedBy], references: [id])
+
+  @@index([chargerAssignmentId])
+  @@index([oldChargerId])
+  @@map("charger_replacements")
 }
 
 model DamageIncident {
@@ -1571,7 +1717,7 @@ model DamageIncident {
   userId          String?   // FK → User — the student/staff member responsible (denormalised)
   reportedBy      String    // User.id — technician who logged the incident
   reportedAt      DateTime  @default(now())
-  damageType      String    // "cracked_screen"|"liquid_damage"|"physical_damage"|"missing_keys"|"missing_charger"|"missing_device"|"other"
+  damageType      String    // "broken_screen"|"liquid_damage"|"physical_damage"|"broken_hinge"|"missing_keys"|"missing_charger"|"missing_device"|"other"
   severity        String    // "minor"|"moderate"|"severe"|"total_loss"
   description     String?
   estimatedCost   Decimal?  @db.Decimal(10, 2)
@@ -1587,10 +1733,11 @@ model DamageIncident {
   /// Distinct from reportedAt which is set automatically to now().
   damageDate      DateTime?
 
-  /// Whether the damage was accidental or intentional.
+  /// Whether the damage was accidental, intentional, or not caused by the user.
   /// 'accidental' → sends to repair before invoice
   /// 'intentional' → skips repair, goes directly to invoice
-  intent          String?   // 'accidental' | 'intentional'
+  /// 'not_user_caused' → sends to repair, no invoice (e.g. hardware failure)
+  intent          String?   // 'accidental' | 'intentional' | 'not_user_caused'
 
   /// Current step in the unified incident workflow wizard.
   /// DAMAGE_REPORTED → PENDING_REPAIR → IN_REPAIR → REPAIR_COMPLETE → INVOICED → CLOSED

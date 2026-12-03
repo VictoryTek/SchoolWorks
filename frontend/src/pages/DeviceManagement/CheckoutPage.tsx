@@ -19,7 +19,9 @@ import {
   MenuItem,
   Paper,
   Select,
+  Tab,
   TablePagination,
+  Tabs,
   TextField,
   Typography,
 } from '@mui/material';
@@ -33,6 +35,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import { ResponsiveTable, MobileFilterBar } from '../../components/responsive';
 import type { Column } from '../../components/responsive';
 import { useIsMobile } from '../../hooks/useResponsive';
+import { ClearFiltersButton } from '../../components/common/ClearFiltersButton';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { deviceAssignmentService } from '../../services/deviceAssignment.service';
 import { locationService } from '../../services/location.service';
@@ -43,6 +46,7 @@ import { ChargerNotReturnedInvoiceDialog } from '../../components/DeviceManageme
 import { EditAssignmentDialog } from '../../components/DeviceManagement/EditAssignmentDialog';
 import { AssignChargerDialog } from '../../components/DeviceManagement/AssignChargerDialog';
 import { QuickFixDialog } from '../../components/DeviceManagement/QuickFixDialog';
+import { UsersDirectoryTab } from '../../components/DeviceManagement/UsersDirectoryTab';
 import { GRADE_LEVELS, gradeLevelLabel, toDbGradeLevel } from '../../constants/gradeLevel';
 import type { DeviceAssignment, DeviceAssignmentUser } from '../../types/deviceAssignment.types';
 
@@ -74,6 +78,7 @@ export default function CheckoutPage() {
 
   // Filter state — lives in the URL so Back returns to this view
   const [filters, setFilters] = useFilterParams({
+    view:     '0',
     search:   '',
     assignee: '',
     location: '',
@@ -82,6 +87,9 @@ export default function CheckoutPage() {
     rows:     '25',
   });
 
+  // 0 = Active Checkouts, 1 = Users. Lives in the URL so Back from a user returns to the right tab.
+  // Not named `tab`: that param belongs to the Checkouts hub (?tab=individual) this page is a tab of.
+  const activeTab        = filters.view === '1' ? 1 : 0;
   const search           = filters.search;
   const assigneeFilter   = filters.assignee;
   const locationFilter   = filters.location;
@@ -128,8 +136,9 @@ export default function CheckoutPage() {
     equipmentId: string;
     userId?: string;
     assignmentId: string;
-    chargerAssignmentId: string;
+    chargerAssignmentId?: string;
     chargerSerialNumber: string;
+    notes?: string;
   } | null>(null);
 
   // ── Query: locations for filter dropdown ─────────────────────────────
@@ -364,6 +373,15 @@ export default function CheckoutPage() {
   ];
 
   const activeFilterCount = (assigneeFilter ? 1 : 0) + (locationFilter ? 1 : 0) + (gradeLevelFilter ? 1 : 0);
+  const filtersActive = !!search || activeFilterCount > 0;
+
+  // Also resets the debounced search and cancels its pending timer, or the query
+  // would keep using the old search text.
+  const clearFilters = () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    setDebouncedSearch('');
+    setFilters({ search: '', assignee: '', location: '', grade: '', page: '0' });
+  };
 
   const rows = data?.items ?? [];
 
@@ -374,10 +392,29 @@ export default function CheckoutPage() {
       </Button>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2, flexWrap: 'wrap', gap: 1 }}>
         <Typography variant="h5" fontWeight={600}>
-          Active Checkouts
+          Checkouts
         </Typography>
       </Box>
 
+      <Tabs
+        value={activeTab}
+        onChange={(_, v: number) => setFilters({ view: String(v) })}
+        aria-label="Checkout views"
+        sx={{ mb: 2 }}
+      >
+        <Tab label="Active Checkouts" id="checkouts-tab-0" aria-controls="checkouts-panel-0" />
+        <Tab label="Users" id="checkouts-tab-1" aria-controls="checkouts-panel-1" />
+      </Tabs>
+
+      {activeTab === 1 && (
+        <Box role="tabpanel" id="checkouts-panel-1" aria-labelledby="checkouts-tab-1">
+          <UsersDirectoryTab />
+        </Box>
+      )}
+
+      {/* Active Checkouts tab — the pre-existing content, unchanged (not re-indented to keep the diff small) */}
+      {activeTab === 0 && (
+      <Box role="tabpanel" id="checkouts-panel-0" aria-labelledby="checkouts-tab-0">
       {isError && (
         <Alert severity="error" sx={{ mb: 2 }}>
           Failed to load checkouts.
@@ -415,10 +452,10 @@ export default function CheckoutPage() {
                   <MenuItem value="">All Grades</MenuItem>
                   {GRADE_LEVELS.map((g) => <MenuItem key={g} value={g}>{gradeLevelLabel(g)}</MenuItem>)}
                 </Select>
-                <Button size="small" variant="text"
-                  onClick={() => setFilters({ assignee: '', location: '', grade: '', page: '0' })}>
-                  Clear Filters
-                </Button>
+                <ClearFiltersButton
+                  active={filtersActive}
+                  onClear={() => { clearFilters(); setFilterDrawerOpen(false); }}
+                />
               </Box>
             </Paper>
           )}
@@ -458,6 +495,7 @@ export default function CheckoutPage() {
               {GRADE_LEVELS.map((g) => <MenuItem key={g} value={g}>{gradeLevelLabel(g)}</MenuItem>)}
             </Select>
           </FormControl>
+          <ClearFiltersButton active={filtersActive} onClear={clearFilters} />
         </Paper>
       )}
 
@@ -477,7 +515,10 @@ export default function CheckoutPage() {
         onRowsPerPageChange={(e) => setFilters({ rows: e.target.value, page: '0' })}
         rowsPerPageOptions={[10, 25, 50]}
       />
+      </Box>
+      )}
 
+      {/* Dialogs stay mounted whichever tab is selected, so switching tabs never unmounts an open one */}
       {/* Checkin dialog */}
       <Dialog
         open={!!checkinTarget}
@@ -567,6 +608,7 @@ export default function CheckoutPage() {
           assignmentId={chargerInvoiceTarget.assignmentId}
           chargerAssignmentId={chargerInvoiceTarget.chargerAssignmentId}
           chargerSerialNumber={chargerInvoiceTarget.chargerSerialNumber}
+          notes={chargerInvoiceTarget.notes}
         />
       )}
 
@@ -583,6 +625,15 @@ export default function CheckoutPage() {
           assignment={chargerTarget}
           open={true}
           onClose={() => setChargerTarget(null)}
+          onLost={({ oldSerial }) =>
+            setChargerInvoiceTarget({
+              equipmentId: chargerTarget.equipmentId,
+              userId: chargerTarget.userId ?? undefined,
+              assignmentId: chargerTarget.id,
+              chargerSerialNumber: oldSerial,
+              notes: `Charger lost — S/N: ${oldSerial}`,
+            })
+          }
         />
       )}
 

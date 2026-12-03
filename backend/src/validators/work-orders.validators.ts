@@ -15,6 +15,11 @@ export const TicketDepartmentEnum = z.enum(['TECHNOLOGY', 'MAINTENANCE']);
 export const TicketStatusEnum     = z.enum(['OPEN', 'IN_PROGRESS', 'ON_HOLD', 'LONG_TERM', 'CLOSED']);
 export const TicketPriorityEnum   = z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']);
 export const WorkOrderSortFieldEnum = z.enum(['createdAt', 'location', 'category', 'status']);
+export const TicketGroupTypeEnum  = z.enum(['CATEGORY', 'SUBMITTER', 'MANUAL']);
+
+// Query-string booleans arrive as "true"/"false". z.coerce.boolean() would turn the
+// string "false" into true, so parse the two literals explicitly.
+const QueryBoolean = z.enum(['true', 'false']).transform((v) => v === 'true');
 
 // ---------------------------------------------------------------------------
 // ID param schema
@@ -64,6 +69,8 @@ export const WorkOrderQuerySchema = z.object({
   assignedToId:     z.string().uuid('Invalid user ID').optional(),
   reportedById:     z.string().uuid('Invalid user ID').optional(),
   fiscalYear:       z.string().max(20).optional(),
+  groupId:          z.string().uuid('Invalid group ID').optional(),
+  ungroupedOnly:    QueryBoolean.optional(),
   search:           z.string().max(200, 'Search query too long').optional(),
   sortBy:           WorkOrderSortFieldEnum.default('createdAt'),
   sortOrder:        z.enum(['asc', 'desc']).default('desc'),
@@ -232,6 +239,8 @@ export const UpdatePrioritySchema = z.object({
 export const AddCommentSchema = z.object({
   body:       z.string().min(1, 'Comment cannot be empty').max(5000, 'Comment must be 5000 characters or less'),
   isInternal: z.boolean().default(false),
+  // Opt-in email/push to the submitter and active input-request recipients.
+  notify:     z.boolean().default(false),
 });
 
 // ---------------------------------------------------------------------------
@@ -271,6 +280,29 @@ export const UpdateDescriptionSchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
+// GET /work-orders/by-number/:number — param schema
+// ---------------------------------------------------------------------------
+
+// Same shape generateWorkOrderNumber produces: TECH|MAINT-<year>-<4+ digit sequence>.
+export const WorkOrderNumberParamSchema = z.object({
+  number: z.string().regex(/^(TECH|MAINT)-\d{4}-\d{4,}$/, 'Invalid work order number format'),
+});
+
+// ---------------------------------------------------------------------------
+// PUT /work-orders/:id/details — edit location, room, program, category (reporter only)
+// ---------------------------------------------------------------------------
+
+// Field types match UpdateWorkOrderSchema. Unknown keys are stripped, so this
+// endpoint can never touch priority, equipment, etc.
+export const UpdateWorkOrderDetailsSchema = z.object({
+  officeLocationId:     z.string().uuid('Invalid location ID').optional().nullable(),
+  roomId:               z.string().uuid('Invalid room ID').optional().nullable(),
+  departmentLocationId: z.string().uuid('Invalid department/program ID').optional().nullable(),
+  category:             z.string().max(100).optional().nullable(),
+  categoryId:           z.string().uuid('Invalid category ID').optional().nullable(),
+});
+
+// ---------------------------------------------------------------------------
 // POST /work-orders/:id/input-requests — request input
 // ---------------------------------------------------------------------------
 
@@ -280,12 +312,70 @@ export const RequestInputSchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
+// POST /work-orders/:id/input-requests/:requestId/decline — the reason is required
+// (acknowledge and cancel take no body)
+// ---------------------------------------------------------------------------
+
+export const DeclineInputRequestSchema = z.object({
+  reason: z.string().trim().min(1, 'A reason is required to decline').max(1000, 'Reason must be 1000 characters or less'),
+});
+
+// ---------------------------------------------------------------------------
 // POST /work-orders/:id/input-requests/:requestId/dismiss — param schema
 // ---------------------------------------------------------------------------
 
 export const InputRequestIdParamSchema = z.object({
   id:        z.string().uuid('Invalid work order ID format'),
   requestId: z.string().uuid('Invalid request ID format'),
+});
+
+// ---------------------------------------------------------------------------
+// /work-orders/groups — bundles of related work orders
+// ---------------------------------------------------------------------------
+
+export const TicketGroupIdParamSchema = z.object({
+  groupId: z.string().uuid('Invalid group ID format'),
+});
+
+export const GroupTicketParamSchema = z.object({
+  groupId:  z.string().uuid('Invalid group ID format'),
+  ticketId: z.string().uuid('Invalid work order ID format'),
+});
+
+// Active groups only unless includeClosed=true
+export const TicketGroupQuerySchema = z.object({
+  includeClosed: QueryBoolean.optional(),
+});
+
+const GroupTicketIdsSchema = z
+  .array(z.string().uuid('Invalid work order ID'))
+  .min(1, 'Select at least one work order')
+  .max(200, 'A group can take at most 200 work orders at a time')
+  .refine((ids) => new Set(ids).size === ids.length, 'Duplicate work orders in the list');
+
+const GroupNameSchema = z.string().trim().min(1, 'Group name is required').max(100, 'Group name must be 100 characters or less');
+
+export const CreateTicketGroupSchema = z.object({
+  name:      GroupNameSchema,
+  groupType: TicketGroupTypeEnum,
+  ticketIds: GroupTicketIdsSchema,
+});
+
+export const RenameTicketGroupSchema = z.object({
+  name: GroupNameSchema,
+});
+
+export const AddGroupTicketsSchema = z.object({
+  ticketIds: GroupTicketIdsSchema,
+});
+
+// Bulk status change for every member. Actions Taken is required for every status
+// (a bulk change should always say why), unlike the single-ticket flow where only
+// CLOSED requires it.
+export const GroupStatusSchema = z.object({
+  status:          TicketStatusEnum,
+  notes:           z.string().trim().min(1, 'Actions Taken is required').max(1000),
+  notifySubmitter: z.boolean().optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -302,5 +392,11 @@ export type AddCommentDto       = z.infer<typeof AddCommentSchema>;
 export type UpdateCommentDto      = z.infer<typeof UpdateCommentSchema>;
 export type UpdateHistoryNotesDto = z.infer<typeof UpdateHistoryNotesSchema>;
 export type UpdateDescriptionDto  = z.infer<typeof UpdateDescriptionSchema>;
+export type UpdateWorkOrderDetailsDto = z.infer<typeof UpdateWorkOrderDetailsSchema>;
+export type DeclineInputRequestDto = z.infer<typeof DeclineInputRequestSchema>;
+export type CreateTicketGroupDto  = z.infer<typeof CreateTicketGroupSchema>;
+export type RenameTicketGroupDto  = z.infer<typeof RenameTicketGroupSchema>;
+export type AddGroupTicketsDto    = z.infer<typeof AddGroupTicketsSchema>;
+export type GroupStatusDto        = z.infer<typeof GroupStatusSchema>;
 export type UpdatePriorityDto   = z.infer<typeof UpdatePrioritySchema>;
 export type RequestInputDto     = z.infer<typeof RequestInputSchema>;
